@@ -762,6 +762,9 @@
         <canvas id="radarCanvas"></canvas>
       </div>
 
+      <!-- HUD TOAST -->
+      <div id="hudToast" style="position:absolute;left:50%;bottom:max(78px,calc(env(safe-area-inset-bottom) + 70px));transform:translateX(-50%);padding:8px 14px;border-radius:10px;background:rgba(6,36,26,0.92);border:1px solid var(--accent-green);color:var(--text-main);font-size:12.5px;font-weight:600;z-index:15;pointer-events:none;opacity:0;transition:opacity 0.22s ease;white-space:nowrap;max-width:92%;overflow:hidden;text-overflow:ellipsis;"></div>
+
       <!-- BOTTOM CONTROLS -->
       <div class="hud-bottom">
         <div class="hud-actions">
@@ -772,6 +775,10 @@
           <button class="btn" id="btnCamera" title="Sobrepor mira na câmera traseira (AR)">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
             <span>AR</span>
+          </button>
+          <button class="btn" id="btnHudMoon" title="Aponte o celular para a Lua real no céu e toque para alinhar a mira">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="7"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2"/></svg>
+            <span>Alinhar Lua</span>
           </button>
           <button class="btn" id="btnNight" title="Modo visão noturna vermelho para astronomia">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
@@ -901,7 +908,7 @@
             <label for="compassOffset" style="font-size:12px;">Ajuste de Bússola (Azimute)</label>
             <span class="mono" id="compassOffsetVal">0°</span>
           </div>
-          <input type="range" id="compassOffset" min="-45" max="45" step="0.5" value="0" />
+          <input type="range" id="compassOffset" min="-180" max="180" step="0.5" value="0" />
 
           <div class="control-row" style="margin-top:10px;">
             <label for="fovSlider" style="font-size:12px;">Campo de Visão (FOV)</label>
@@ -3078,22 +3085,49 @@
   });
   document.getElementById('chkMagDecl').addEventListener('change', ev => { state.applyMagDecl = ev.target.checked; });
   document.getElementById('chkAudio').addEventListener('change', ev => { state.audioEnabled = ev.target.checked; });
-  document.getElementById('btnCalibrateMoon').addEventListener('click', () => {
+  let toastTimer = null;
+  function showHudToast(msg, isWarn = false) {
+    const el = document.getElementById('hudToast');
+    if (!el) return;
+    el.textContent = msg;
+    el.style.borderColor = isWarn ? 'var(--accent-amber)' : 'var(--accent-green)';
+    el.style.background = isWarn ? 'rgba(36,22,4,0.94)' : 'rgba(6,36,26,0.92)';
+    el.style.opacity = '1';
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { el.style.opacity = '0'; }, 3600);
+  }
+
+  function calibrateWithMoon() {
     if (state.moonAzAlt.alt < 0) {
-      alert('A Lua está abaixo do horizonte agora. Use o controle de ajuste manual alinhando com o Cruzeiro do Sul ou Órion.');
+      showHudToast('A Lua está abaixo do horizonte agora. Ajuste pelo Cruzeiro do Sul/Órion.', true);
       return;
     }
     const delta = signedAngleDeg(state.moonAzAlt.az, state.viewAz);
-    const nextOff = clamp(Math.round((state.compassOffsetDeg + delta) * 2) / 2, -45, 45);
+    const wrapped = signedAngleDeg(state.compassOffsetDeg + delta, 0);
+    const nextOff = Math.round(wrapped * 2) / 2;
     state.compassOffsetDeg = nextOff;
     document.getElementById('compassOffset').value = String(nextOff);
     document.getElementById('compassOffsetVal').textContent = `${nextOff >= 0 ? '+' : ''}${nextOff}°`;
-    if (!state.sensorsEnabled) slewViewTo(state.moonAzAlt.az, state.moonAzAlt.alt);
-  });
+    if (state.sensorsEnabled) {
+      // Immediately snap smoothed pointing vector to calibrated Moon azimuth (no lag)
+      const snapped = azAltToUnitVec(state.moonAzAlt.az, state.viewAlt);
+      state.smoothVec.e = snapped.e; state.smoothVec.n = snapped.n; state.smoothVec.u = snapped.u;
+      state.viewAz = state.moonAzAlt.az;
+    } else {
+      slewViewTo(state.moonAzAlt.az, state.moonAzAlt.alt);
+    }
+    if (navigator.vibrate) navigator.vibrate(40);
+    showHudToast(`Mira alinhada com a Lua (${cardinalPT(state.moonAzAlt.az)} ${Math.round(state.moonAzAlt.az)}°) • Ajuste: ${nextOff >= 0 ? '+' : ''}${nextOff}°`);
+    document.getElementById('sidePane').classList.remove('open');
+  }
+
+  document.getElementById('btnHudMoon').addEventListener('click', calibrateWithMoon);
+  document.getElementById('btnCalibrateMoon').addEventListener('click', calibrateWithMoon);
   document.getElementById('btnResetCal').addEventListener('click', () => {
     state.compassOffsetDeg = 0;
     document.getElementById('compassOffset').value = '0';
     document.getElementById('compassOffsetVal').textContent = '0°';
+    showHudToast('Ajuste de bússola zerado (0°).');
   });
 
   // CelesTrak & Manual TLE
