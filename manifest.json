@@ -1,0 +1,17 @@
+{
+  "name": "SatMira — Mira Celeste de Satélites",
+  "short_name": "SatMira",
+  "description": "Mira celeste com acelerômetro, bússola e GPS para ver a ISS, Tiangong, trens da Starlink e satélites visíveis a olho nu.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#05080f",
+  "theme_color": "#05080f",
+  "icons": [
+    {
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect width='192' height='192' rx='40' fill='%2305080f'/%3E%3Ccircle cx='96' cy='96' r='54' fill='none' stroke='%2338bdf8' stroke-width='8'/%3E%3Cpath d='M96 22v26M96 144v26M22 96h26M144 96h26' stroke='%2338bdf8' stroke-width='8' stroke-linecap='round'/%3E%3Ccircle cx='96' cy='96' r='10' fill='%23f59e0b'/%3E%3C/svg%3E",
+      "sizes": "192x192",
+      "type": "image/svg+xml"
+    }
+  ]
+}

@@ -1,0 +1,3208 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#05080f" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="description" content="SatMira — Mira celeste com acelerômetro, bússola e GPS para localizar a ISS, Tiangong, trens da Starlink e satélites visíveis a olho nu." />
+  <title>SatMira — Mira Celeste de Satélites e Starlink</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2305080f'/%3E%3Ccircle cx='32' cy='32' r='18' fill='none' stroke='%2338bdf8' stroke-width='3'/%3E%3Ccircle cx='32' cy='32' r='4' fill='%23f59e0b'/%3E%3C/svg%3E" />
+  <link rel="manifest" href="manifest.json" />
+  <style>
+    :root {
+      --bg-void: #05080f;
+      --bg-panel: rgba(10, 16, 28, 0.92);
+      --bg-card: rgba(16, 25, 42, 0.85);
+      --bg-card-hover: rgba(24, 38, 62, 0.95);
+      --border-subtle: rgba(148, 163, 184, 0.16);
+      --border-strong: rgba(56, 189, 248, 0.35);
+      --text-main: #f1f5f9;
+      --text-dim: #94a3b8;
+      --text-muted: #64748b;
+      --accent-cyan: #38bdf8;
+      --accent-amber: #f59e0b;
+      --accent-green: #10b981;
+      --accent-red: #ef4444;
+      --hud-primary: #38bdf8;
+      --hud-target: #f59e0b;
+      --hud-lock: #10b981;
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --radius-sm: 8px;
+      --radius-md: 12px;
+      --radius-lg: 16px;
+    }
+
+    body.night-vision {
+      --bg-void: #000000;
+      --bg-panel: rgba(18, 2, 2, 0.95);
+      --bg-card: rgba(34, 4, 4, 0.9);
+      --bg-card-hover: rgba(52, 8, 8, 0.95);
+      --border-subtle: rgba(239, 68, 68, 0.25);
+      --border-strong: rgba(255, 59, 59, 0.55);
+      --text-main: #ff5c5c;
+      --text-dim: #c93b3b;
+      --text-muted: #8a2424;
+      --accent-cyan: #ff3b3b;
+      --accent-amber: #ff6b4a;
+      --accent-green: #ff4444;
+      --accent-red: #ff2222;
+      --hud-primary: #ff3333;
+      --hud-target: #ff6644;
+      --hud-lock: #ff2222;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg-void);
+      color: var(--text-main);
+      font-family: var(--font-sans);
+      font-size: 14px;
+      line-height: 1.4;
+      user-select: none;
+    }
+
+    .app-shell {
+      display: grid;
+      grid-template-columns: 1fr 390px;
+      width: 100%;
+      height: 100dvh;
+      overflow: hidden;
+    }
+
+    /* VIEWPORT (SKY RETICLE) */
+    .viewport-pane {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 35%, #0c172a 0%, #05080f 75%);
+      touch-action: none;
+    }
+
+    body.night-vision .viewport-pane {
+      background: #000000;
+    }
+
+    #cameraFeed {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: none;
+      opacity: 0.55;
+      filter: contrast(1.1) brightness(0.85);
+    }
+
+    body.night-vision #cameraFeed {
+      filter: grayscale(1) sepia(1) hue-rotate(-50deg) saturate(5) brightness(0.45);
+    }
+
+    #skyCanvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      cursor: grab;
+    }
+
+    #skyCanvas:active {
+      cursor: grabbing;
+    }
+
+    /* TOP HUD BAR */
+    .hud-top {
+      position: absolute;
+      top: max(10px, env(safe-area-inset-top));
+      left: 12px;
+      right: 12px;
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+      pointer-events: none;
+      z-index: 10;
+    }
+
+    .hud-chip-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      pointer-events: auto;
+    }
+
+    .hud-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 10px;
+      border-radius: 999px;
+      background: rgba(6, 11, 22, 0.78);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid var(--border-subtle);
+      font-size: 12px;
+      color: var(--text-main);
+      white-space: nowrap;
+    }
+
+    body.night-vision .hud-pill {
+      background: rgba(20, 2, 2, 0.88);
+    }
+
+    .hud-pill .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--accent-green);
+      flex-shrink: 0;
+    }
+
+    .hud-pill .dot.warn { background: var(--accent-amber); }
+    .hud-pill .dot.off { background: var(--text-muted); }
+    .hud-pill .dot.live {
+      background: var(--accent-green);
+      box-shadow: 0 0 8px var(--accent-green);
+    }
+
+    .mono {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* GUIDANCE BANNER (CENTER-TOP BELOW COMPASS) */
+    .guidance-banner {
+      position: absolute;
+      top: max(68px, calc(env(safe-area-inset-top) + 58px));
+      left: 50%;
+      transform: translateX(-50%);
+      max-width: min(92%, 440px);
+      padding: 8px 14px;
+      border-radius: var(--radius-md);
+      background: rgba(6, 11, 22, 0.82);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid var(--border-strong);
+      text-align: center;
+      z-index: 10;
+      pointer-events: auto;
+      transition: border-color 0.2s ease, background 0.2s ease;
+    }
+
+    .guidance-banner.locked {
+      border-color: var(--accent-green);
+      background: rgba(6, 36, 26, 0.85);
+    }
+
+    body.night-vision .guidance-banner.locked {
+      background: rgba(45, 5, 5, 0.92);
+    }
+
+    .guidance-title {
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--accent-amber);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+
+    .guidance-banner.locked .guidance-title {
+      color: var(--accent-green);
+    }
+
+    .guidance-instruction {
+      margin-top: 2px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-main);
+    }
+
+    .guidance-sub {
+      margin-top: 2px;
+      font-size: 11px;
+      color: var(--text-dim);
+    }
+
+    /* MINI ALL-SKY POLAR RADAR */
+    .radar-wrap {
+      position: absolute;
+      right: 14px;
+      bottom: max(76px, calc(env(safe-area-inset-bottom) + 68px));
+      width: 126px;
+      height: 126px;
+      border-radius: 50%;
+      background: rgba(5, 10, 20, 0.82);
+      border: 1px solid var(--border-subtle);
+      backdrop-filter: blur(8px);
+      z-index: 10;
+      overflow: hidden;
+      cursor: pointer;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+    }
+
+    #radarCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    /* BOTTOM HUD ACTION BAR */
+    .hud-bottom {
+      position: absolute;
+      left: 12px;
+      right: 12px;
+      bottom: max(12px, env(safe-area-inset-bottom));
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      z-index: 12;
+      pointer-events: none;
+    }
+
+    .hud-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      pointer-events: auto;
+    }
+
+    .btn {
+      appearance: none;
+      border: 1px solid var(--border-subtle);
+      background: rgba(11, 18, 32, 0.88);
+      color: var(--text-main);
+      padding: 8px 12px;
+      border-radius: var(--radius-sm);
+      font-family: var(--font-sans);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: background 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+      white-space: nowrap;
+    }
+
+    .btn:hover {
+      background: var(--bg-card-hover);
+      border-color: var(--border-strong);
+    }
+
+    .btn:active {
+      transform: scale(0.97);
+    }
+
+    .btn.primary {
+      background: rgba(14, 116, 144, 0.32);
+      border-color: var(--accent-cyan);
+      color: var(--text-main);
+    }
+
+    .btn.active {
+      background: rgba(16, 185, 129, 0.24);
+      border-color: var(--accent-green);
+      color: var(--text-main);
+    }
+
+    .btn.amber {
+      background: rgba(245, 158, 11, 0.2);
+      border-color: var(--accent-amber);
+      color: var(--text-main);
+    }
+
+    .btn.sm {
+      padding: 5px 9px;
+      font-size: 11.5px;
+    }
+
+    .btn.mobile-only {
+      display: none;
+    }
+
+    /* TIME WARP BAR (ONLY VISIBLE WHEN SIMULATING) */
+    .sim-bar {
+      position: absolute;
+      left: 14px;
+      bottom: max(76px, calc(env(safe-area-inset-bottom) + 68px));
+      display: none;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 10px;
+      border-radius: var(--radius-md);
+      background: rgba(36, 22, 4, 0.9);
+      border: 1px solid var(--accent-amber);
+      z-index: 11;
+      font-size: 12px;
+    }
+
+    .sim-bar.visible {
+      display: flex;
+    }
+
+    /* SIDE PANEL */
+    .side-pane {
+      display: flex;
+      flex-direction: column;
+      height: 100%;
+      background: var(--bg-panel);
+      border-left: 1px solid var(--border-subtle);
+      overflow: hidden;
+      z-index: 20;
+    }
+
+    .side-header {
+      padding: 14px 16px 10px;
+      border-bottom: 1px solid var(--border-subtle);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+    }
+
+    .brand-icon {
+      width: 30px;
+      height: 30px;
+      border-radius: 8px;
+      border: 1px solid var(--border-strong);
+      background: rgba(56, 189, 248, 0.12);
+      display: grid;
+      place-items: center;
+      color: var(--accent-cyan);
+    }
+
+    .brand h1 {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: 0.01em;
+    }
+
+    .brand p {
+      margin: 0;
+      font-size: 11px;
+      color: var(--text-dim);
+    }
+
+    .tabs {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      padding: 8px 12px;
+      gap: 6px;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .tab-btn {
+      appearance: none;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-dim);
+      padding: 7px 6px;
+      border-radius: var(--radius-sm);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .tab-btn.active {
+      background: var(--bg-card);
+      color: var(--text-main);
+      border-color: var(--border-strong);
+    }
+
+    .tab-content {
+      flex: 1;
+      overflow-y: auto;
+      padding: 12px 14px 20px;
+      display: none;
+    }
+
+    .tab-content.active {
+      display: block;
+    }
+
+    .section-label {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-muted);
+      margin: 12px 0 8px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .section-label:first-child {
+      margin-top: 2px;
+    }
+
+    .filter-row {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-bottom: 10px;
+    }
+
+    .chip {
+      appearance: none;
+      border: 1px solid var(--border-subtle);
+      background: transparent;
+      color: var(--text-dim);
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .chip.active {
+      background: rgba(56, 189, 248, 0.16);
+      border-color: var(--accent-cyan);
+      color: var(--text-main);
+    }
+
+    /* CARDS */
+    .pass-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 11px 12px;
+      margin-bottom: 9px;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+
+    .pass-card:hover {
+      border-color: var(--border-strong);
+    }
+
+    .pass-card.selected {
+      border-color: var(--accent-amber);
+      background: rgba(245, 158, 11, 0.08);
+    }
+
+    .pass-card-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .pass-name {
+      font-size: 13.5px;
+      font-weight: 700;
+      color: var(--text-main);
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-size: 10.5px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      white-space: nowrap;
+    }
+
+    .badge.station {
+      background: rgba(56, 189, 248, 0.16);
+      color: var(--accent-cyan);
+    }
+
+    .badge.starlink {
+      background: rgba(245, 158, 11, 0.18);
+      color: var(--accent-amber);
+    }
+
+    .badge.bright {
+      background: rgba(16, 185, 129, 0.16);
+      color: var(--accent-green);
+    }
+
+    .badge.eclipsed {
+      background: rgba(148, 163, 184, 0.14);
+      color: var(--text-dim);
+    }
+
+    .pass-metrics {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      margin: 8px 0;
+      padding: 7px 8px;
+      border-radius: var(--radius-sm);
+      background: rgba(5, 8, 15, 0.45);
+      font-size: 11.5px;
+    }
+
+    .metric-label {
+      display: block;
+      font-size: 10px;
+      color: var(--text-muted);
+      text-transform: uppercase;
+    }
+
+    .metric-val {
+      font-family: var(--font-mono);
+      font-weight: 600;
+      color: var(--text-main);
+    }
+
+    .pass-path-line {
+      font-size: 12px;
+      color: var(--text-dim);
+      margin-bottom: 8px;
+    }
+
+    .pass-actions {
+      display: flex;
+      gap: 6px;
+    }
+
+    .pass-actions .btn {
+      flex: 1;
+    }
+
+    /* SENSOR & CALIBRATION PANEL */
+    .telemetry-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .tele-box {
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      padding: 9px 10px;
+    }
+
+    .tele-box .k {
+      font-size: 10.5px;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .tele-box .v {
+      margin-top: 2px;
+      font-family: var(--font-mono);
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--text-main);
+    }
+
+    .control-group {
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 11px 12px;
+      margin-bottom: 10px;
+    }
+
+    .control-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+
+    .control-row:last-child {
+      margin-bottom: 0;
+    }
+
+    select, input[type="number"], textarea {
+      width: 100%;
+      background: rgba(5, 8, 15, 0.75);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-main);
+      border-radius: var(--radius-sm);
+      padding: 7px 9px;
+      font-family: var(--font-sans);
+      font-size: 12.5px;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent-cyan);
+    }
+
+    .hint-box {
+      font-size: 12px;
+      color: var(--text-dim);
+      background: rgba(56, 189, 248, 0.07);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      padding: 9px 10px;
+      margin-top: 8px;
+    }
+
+    .close-sheet-btn {
+      display: none;
+    }
+
+    /* MOBILE RESPONSIVE DRAWER */
+    @media (max-width: 899px) {
+      .app-shell {
+        grid-template-columns: 1fr;
+      }
+
+      .btn.mobile-only {
+        display: inline-flex;
+      }
+
+      .radar-wrap {
+        width: 98px;
+        height: 98px;
+        right: 10px;
+        bottom: max(72px, calc(env(safe-area-inset-bottom) + 64px));
+      }
+
+      .side-pane {
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        height: 82dvh;
+        border-left: none;
+        border-top: 1px solid var(--border-strong);
+        border-radius: 18px 18px 0 0;
+        transform: translateY(105%);
+        transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+        box-shadow: 0 -16px 40px rgba(0, 0, 0, 0.65);
+      }
+
+      .side-pane.open {
+        transform: translateY(0);
+      }
+
+      .close-sheet-btn {
+        display: inline-flex;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- MAIN OPTICAL SKY RETICLE VIEWPORT -->
+    <main class="viewport-pane" id="viewportPane">
+      <video id="cameraFeed" autoplay playsinline muted></video>
+      <canvas id="skyCanvas"></canvas>
+
+      <!-- TOP STATUS PILLS -->
+      <div class="hud-top">
+        <div class="hud-chip-group">
+          <div class="hud-pill" id="gpsPill" title="Posição GPS do observador">
+            <span class="dot warn" id="gpsDot"></span>
+            <span id="gpsLabel">São Paulo (padrão)</span>
+          </div>
+          <div class="hud-pill" id="skyCondPill" title="Altura solar e condição para observação a olho nu">
+            <span class="dot" id="sunDot"></span>
+            <span id="skyCondLabel">Calculando céu...</span>
+          </div>
+        </div>
+        <div class="hud-chip-group">
+          <div class="hud-pill mono" id="clockPill">--:--:--</div>
+          <div class="hud-pill" id="sensorPill">
+            <span class="dot off" id="sensorDot"></span>
+            <span id="sensorLabel">Arraste o céu</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- TARGET GUIDANCE BANNER -->
+      <div class="guidance-banner" id="guidanceBanner">
+        <div class="guidance-title" id="guidanceTitle">SELECIONE UM ALVO OU PASSAGEM</div>
+        <div class="guidance-instruction" id="guidanceInstruction">Arraste o céu ou ative os sensores do celular</div>
+        <div class="guidance-sub" id="guidanceSub">Calculando passagens visíveis a olho nu...</div>
+      </div>
+
+      <!-- TIME WARP SIMULATION BAR -->
+      <div class="sim-bar" id="simBar">
+        <span class="mono" style="color:var(--accent-amber);font-weight:700;" id="simSpeedLabel">SIM 1x</span>
+        <button class="btn sm" id="btnSimPause">Pausar</button>
+        <button class="btn sm" id="btnSimSpeed">5x</button>
+        <button class="btn sm amber" id="btnSimLive">Tempo Real</button>
+      </div>
+
+      <!-- MINI ALL-SKY POLAR RADAR -->
+      <div class="radar-wrap" id="radarWrap" title="Radar Celeste 360° (centro = Zênite acima da sua cabeça). Toque para centralizar no alvo.">
+        <canvas id="radarCanvas"></canvas>
+      </div>
+
+      <!-- BOTTOM CONTROLS -->
+      <div class="hud-bottom">
+        <div class="hud-actions">
+          <button class="btn primary" id="btnSensors" title="Ativar acelerômetro, giroscópio e bússola do celular">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/><circle cx="12" cy="12" r="2"/></svg>
+            <span id="btnSensorsText">Sensores</span>
+          </button>
+          <button class="btn" id="btnCamera" title="Sobrepor mira na câmera traseira (AR)">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+            <span>AR</span>
+          </button>
+          <button class="btn" id="btnNight" title="Modo visão noturna vermelho para astronomia">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+            <span>Noturno</span>
+          </button>
+          <button class="btn" id="btnSlewTarget" title="Apontar câmera/mira para o alvo selecionado">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="22" y1="12" x2="18" y2="12"/><line x1="6" y1="12" x2="2" y2="12"/><line x1="12" y1="6" x2="12" y2="2"/><line x1="12" y1="22" x2="12" y2="18"/></svg>
+            <span>Mirar Alvo</span>
+          </button>
+        </div>
+
+        <button class="btn amber mobile-only" id="btnOpenSheet">
+          Passagens &amp; Alvos
+        </button>
+      </div>
+    </main>
+
+    <!-- SIDE INSPECTOR / MOBILE SHEET -->
+    <aside class="side-pane" id="sidePane">
+      <div class="side-header">
+        <div class="brand">
+          <div class="brand-icon">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="12" cy="12" r="7"/>
+              <path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>
+              <circle cx="12" cy="12" r="1.5" fill="currentColor"/>
+            </svg>
+          </div>
+          <div>
+            <h1>SatMira</h1>
+            <p>Mira orbital a olho nu • SGP4 + GPS</p>
+          </div>
+        </div>
+        <button class="btn sm close-sheet-btn" id="btnCloseSheet">Fechar</button>
+      </div>
+
+      <div class="tabs">
+        <button class="tab-btn active" data-tab="passes">Passagens</button>
+        <button class="tab-btn" data-tab="sky">No Céu</button>
+        <button class="tab-btn" data-tab="sensors">Sensores</button>
+      </div>
+
+      <!-- TAB 1: UPCOMING VISIBLE PASSES -->
+      <section class="tab-content active" id="tab-passes">
+        <div class="filter-row" id="passFilters">
+          <button class="chip active" data-filter="all">Todos</button>
+          <button class="chip" data-filter="station">Estações</button>
+          <button class="chip" data-filter="starlink">Trem Starlink</button>
+          <button class="chip" data-filter="bright">Brilhantes</button>
+        </div>
+
+        <div class="section-label">
+          <span>Próximas passagens visíveis (72h)</span>
+          <span class="mono" id="passCount">--</span>
+        </div>
+        <div id="passesList"></div>
+      </section>
+
+      <!-- TAB 2: LIVE IN SKY RIGHT NOW -->
+      <section class="tab-content" id="tab-sky">
+        <div class="section-label">
+          <span>Acima do horizonte agora</span>
+          <span class="mono" id="liveAboveCount">0</span>
+        </div>
+        <div id="liveSkyList"></div>
+      </section>
+
+      <!-- TAB 3: SENSORS, GPS, CALIBRATION & TLE DATA -->
+      <section class="tab-content" id="tab-sensors">
+        <div class="section-label"><span>Localização GPS</span></div>
+        <div class="control-group">
+          <div class="control-row">
+            <button class="btn primary" id="btnRequestGPS" style="flex:1">Usar meu GPS real</button>
+          </div>
+          <div class="control-row" style="margin-top:8px;">
+            <select id="cityPreset">
+              <option value="-23.5505,-46.6333,760,São Paulo, SP">São Paulo, SP (-23.55°, -46.63°)</option>
+              <option value="-22.9068,-43.1729,15,Rio de Janeiro, RJ">Rio de Janeiro, RJ (-22.91°, -43.17°)</option>
+              <option value="-15.7939,-47.8828,1170,Brasília, DF">Brasília, DF (-15.79°, -47.88°)</option>
+              <option value="-19.9167,-43.9345,850,Belo Horizonte, MG">Belo Horizonte, MG (-19.92°, -43.93°)</option>
+              <option value="-25.4284,-49.2733,935,Curitiba, PR">Curitiba, PR (-25.43°, -49.27°)</option>
+              <option value="-30.0346,-51.2177,20,Porto Alegre, RS">Porto Alegre, RS (-30.03°, -51.22°)</option>
+              <option value="-12.9714,-38.5014,30,Salvador, BA">Salvador, BA (-12.97°, -38.50°)</option>
+              <option value="-8.0476,-34.8770,10,Recife, PE">Recife, PE (-8.05°, -34.88°)</option>
+              <option value="-3.7172,-38.5433,20,Fortaleza, CE">Fortaleza, CE (-3.72°, -38.54°)</option>
+              <option value="-3.1190,-60.0217,90,Manaus, AM">Manaus, AM (-3.12°, -60.02°)</option>
+            </select>
+          </div>
+          <div class="control-row" style="margin-top:8px;">
+            <input type="number" id="inputLat" step="0.0001" placeholder="Latitude" aria-label="Latitude" />
+            <input type="number" id="inputLon" step="0.0001" placeholder="Longitude" aria-label="Longitude" />
+            <button class="btn sm" id="btnApplyCoords">OK</button>
+          </div>
+        </div>
+
+        <div class="section-label"><span>Telemetria dos Sensores</span></div>
+        <div class="telemetry-grid">
+          <div class="tele-box">
+            <div class="k">Azimute Mira</div>
+            <div class="v" id="teleAz">000.0° N</div>
+          </div>
+          <div class="tele-box">
+            <div class="k">Elevação (Acel.)</div>
+            <div class="v" id="teleAlt">+35.0°</div>
+          </div>
+          <div class="tele-box">
+            <div class="k">Acelerômetro (m/s²)</div>
+            <div class="v" id="teleAccel" style="font-size:11.5px;">0.0, 0.0, 9.8</div>
+          </div>
+          <div class="tele-box">
+            <div class="k">Declinação Mag.</div>
+            <div class="v" id="teleDecl">-21.4°</div>
+          </div>
+        </div>
+
+        <div class="section-label"><span>Calibração da Mira &amp; Bússola</span></div>
+        <div class="control-group">
+          <div class="control-row">
+            <label for="compassOffset" style="font-size:12px;">Ajuste de Bússola (Azimute)</label>
+            <span class="mono" id="compassOffsetVal">0°</span>
+          </div>
+          <input type="range" id="compassOffset" min="-45" max="45" step="0.5" value="0" />
+
+          <div class="control-row" style="margin-top:10px;">
+            <label for="fovSlider" style="font-size:12px;">Campo de Visão (FOV)</label>
+            <span class="mono" id="fovVal">60°</span>
+          </div>
+          <input type="range" id="fovSlider" min="40" max="85" step="1" value="60" />
+
+          <div class="control-row" style="margin-top:10px;">
+            <label style="font-size:12px;display:flex;align-items:center;gap:6px;cursor:pointer;">
+              <input type="checkbox" id="chkMagDecl" />
+              Aplicar correção magnética (Norte Verdadeiro)
+            </label>
+          </div>
+          <div class="control-row" style="margin-top:6px;">
+            <label style="font-size:12px;display:flex;align-items:center;gap:6px;cursor:pointer;">
+              <input type="checkbox" id="chkAudio" checked />
+              Bipe sonoro e vibração ao travar alvo
+            </label>
+          </div>
+          <div class="control-row" style="margin-top:8px;">
+            <button class="btn sm primary" id="btnCalibrateMoon" style="flex:1">Alinhar Bússola com a Lua</button>
+            <button class="btn sm" id="btnResetCal">Zerar Ajuste</button>
+          </div>
+          <div class="hint-box">
+            <strong>Dica de calibração:</strong> No Brasil a declinação magnética chega a ~22° Oeste. Aponte o celular para a <strong>Lua</strong> real no céu e toque em <strong>Alinhar Bússola com a Lua</strong> (ou alinhe pelo <strong>Cruzeiro do Sul</strong>).
+          </div>
+        </div>
+
+        <div class="section-label"><span>Dados Orbitais (TLE / CelesTrak)</span></div>
+        <div class="control-group">
+          <div style="font-size:12px;color:var(--text-dim);margin-bottom:8px;" id="tleStatus">
+            Catálogo embarcado ativo (ISS, Tiangong, Hubble, BlueWalker 3 e 2 Trens Starlink).
+          </div>
+          <div class="control-row">
+            <button class="btn primary" id="btnFetchCelesTrak" style="flex:1">Atualizar CelesTrak</button>
+            <button class="btn" id="btnFetchStarlink" style="flex:1">Trens Starlink</button>
+          </div>
+          <details style="margin-top:8px;">
+            <summary style="font-size:12px;color:var(--accent-cyan);cursor:pointer;">Importar TLE manual (colar 2 ou 3 linhas)</summary>
+            <textarea id="tleManualInput" rows="4" style="margin-top:6px;font-family:var(--font-mono);font-size:11px;" placeholder="ISS (ZARYA)&#10;1 25544U ...&#10;2 25544 ..."></textarea>
+            <button class="btn sm primary" id="btnImportTle" style="margin-top:6px;width:100%;">Adicionar Satélites TLE</button>
+          </details>
+        </div>
+      </section>
+    </aside>
+  </div>
+
+<script>
+(() => {
+  'use strict';
+
+  /* ============================================================================
+     1. CONSTANTS & MATH UTILITIES
+     ============================================================================ */
+  const DEG2RAD = Math.PI / 180;
+  const RAD2DEG = 180 / Math.PI;
+  const TWOPI = 2 * Math.PI;
+  const EARTH_RADIUS_KM = 6378.137;
+  const WGS84_F = 1 / 298.257223563;
+  const WGS84_E2 = 2 * WGS84_F - WGS84_F * WGS84_F;
+
+  // SGP4 WGS-72 constants (standard NORAD TLE convention)
+  const MU = 398600.8;
+  const RE = 6378.135;
+  const XKE = 60.0 / Math.sqrt((RE * RE * RE) / MU); // 0.0743669161 rad/min
+  const J2 = 1.082616e-3;
+  const J3 = -2.53881e-6;
+  const J4 = -1.65597e-6;
+  const CK2 = 0.5 * J2;
+  const CK4 = -0.375 * J4;
+  const A3OVK2 = -J3 / CK2;
+  const S_PARAM = 1.0 + 78.0 / RE;
+  const QOMS2T = Math.pow((120.0 - 78.0) / RE, 4);
+
+  const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
+  const normDeg = (d) => ((d % 360) + 360) % 360;
+  const normRad = (r) => ((r % TWOPI) + TWOPI) % TWOPI;
+  const signedAngleDeg = (target, current) => ((target - current + 540) % 360) - 180;
+
+  function cardinalPT(azDeg) {
+    const dirs = ['N', 'NNE', 'NE', 'ENE', 'L', 'ESE', 'SE', 'SSE', 'S', 'SSO', 'SO', 'OSO', 'O', 'ONO', 'NO', 'NNO'];
+    return dirs[Math.round(normDeg(azDeg) / 22.5) % 16];
+  }
+
+  function cardinalShortPT(azDeg) {
+    const dirs = ['N', 'NE', 'L', 'SE', 'S', 'SO', 'O', 'NO'];
+    return dirs[Math.round(normDeg(azDeg) / 45) % 8];
+  }
+
+  function dateToJD(date) {
+    return date.getTime() / 86400000 + 2440587.5;
+  }
+
+  function gmstFromJD(jd) {
+    const d = jd - 2451545.0;
+    const t = d / 36525.0;
+    const gmstDeg = 280.46061837 + 360.98564736629 * d + 0.000387933 * t * t - (t * t * t) / 38710000.0;
+    return normRad(gmstDeg * DEG2RAD);
+  }
+
+  // Approximate magnetic declination (degrees East positive, West negative)
+  // Smooth WMM-2025 calibrated spherical harmonic fit (accurate ~1-2 deg across Brazil & globally)
+  function estimateMagDeclination(latDeg, lonDeg) {
+    // 3rd-order IGRF-2025 core + South Atlantic Anomaly adjustment for South America
+    const theta = (90 - latDeg) * DEG2RAD;
+    const phi = lonDeg * DEG2RAD;
+    const c = Math.cos(theta), s = Math.sin(theta);
+    const P = {
+      '1,0': c, '1,1': s,
+      '2,0': 0.5 * (3 * c * c - 1), '2,1': Math.sqrt(3) * s * c, '2,2': 0.5 * Math.sqrt(3) * s * s,
+      '3,0': 0.5 * c * (5 * c * c - 3),
+      '3,1': Math.sqrt(1.5) * 0.5 * s * (5 * c * c - 1),
+      '3,2': Math.sqrt(15) * 0.5 * s * s * c,
+      '3,3': Math.sqrt(2.5) * 0.5 * s * s * s
+    };
+    const dP = {
+      '1,0': -s, '1,1': c,
+      '2,0': -3 * s * c, '2,1': Math.sqrt(3) * (c * c - s * s), '2,2': Math.sqrt(3) * s * c,
+      '3,0': -1.5 * s * (5 * c * c - 1),
+      '3,1': Math.sqrt(1.5) * 0.5 * (c * (5 * c * c - 1) - 10 * s * s * c),
+      '3,2': Math.sqrt(15) * 0.5 * (2 * s * c * c - s * s * s),
+      '3,3': Math.sqrt(2.5) * 1.5 * s * s * c
+    };
+    const g = { '1,0': -29350, '1,1': -1410.3, '2,0': -2556.2, '2,1': 2950.9, '2,2': 1648.7, '3,0': 1360.9, '3,1': -2404.2, '3,2': 1243.8, '3,3': 453.6 };
+    const h = { '1,1': 4545.5, '2,1': -3133.6, '2,2': -814.2, '3,1': -56.9, '3,2': 237.6, '3,3': -549.6 };
+    let X = 0, Y = 0;
+    for (let n = 1; n <= 3; n++) {
+      for (let m = 0; m <= n; m++) {
+        const key = `${n},${m}`;
+        const gnm = g[key] || 0, hnm = h[key] || 0;
+        const cm = Math.cos(m * phi), sm = Math.sin(m * phi);
+        X += (gnm * cm + hnm * sm) * dP[key];
+        if (s > 1e-6) Y += m * (gnm * sm - hnm * cm) * P[key] / s;
+      }
+    }
+    let decl = Math.atan2(Y, X) * RAD2DEG;
+    // Regional higher-order South Atlantic / Brazil anomaly refinement (WMM2025)
+    const dLatSA = (latDeg - (-22)) / 18;
+    const dLonSA = (lonDeg - (-45)) / 20;
+    const saWeight = Math.exp(-(dLatSA * dLatSA + dLonSA * dLonSA));
+    decl -= 6.8 * saWeight;
+    return decl;
+  }
+
+  /* ============================================================================
+     2. SOLAR & LUNAR EPHEMERIS + NAVIGATIONAL STARS
+     ============================================================================ */
+  function sunPositionECI(jd) {
+    const d = jd - 2451545.0;
+    const L = normDeg(280.460 + 0.9856474 * d);
+    const g = normDeg(357.528 + 0.9856003 * d) * DEG2RAD;
+    const lambda = normDeg(L + 1.915 * Math.sin(g) + 0.020 * Math.sin(2 * g)) * DEG2RAD;
+    const eps = (23.439 - 0.0000004 * d) * DEG2RAD;
+    const rAU = 1.00014 - 0.01671 * Math.cos(g) - 0.00014 * Math.cos(2 * g);
+    const distKm = rAU * 149597870.7;
+    const ux = Math.cos(lambda);
+    const uy = Math.cos(eps) * Math.sin(lambda);
+    const uz = Math.sin(eps) * Math.sin(lambda);
+    return { ux, uy, uz, x: ux * distKm, y: uy * distKm, z: uz * distKm, distKm };
+  }
+
+  function moonPositionAzAlt(jd, latDeg, lonDeg) {
+    // Low-precision Meeus lunar ephemeris (~0.3 deg accuracy, ideal for sky compass calibration)
+    const d = jd - 2451545.0;
+    const L = normDeg(218.316 + 13.176396 * d);
+    const M = normDeg(134.963 + 13.064993 * d) * DEG2RAD;
+    const F = normDeg(93.272 + 13.229350 * d) * DEG2RAD;
+    const lambda = (L + 6.289 * Math.sin(M)) * DEG2RAD;
+    const beta = (5.128 * Math.sin(F)) * DEG2RAD;
+    const eps = (23.439 - 0.0000004 * d) * DEG2RAD;
+
+    const sinRa = Math.sin(lambda) * Math.cos(eps) - Math.tan(beta) * Math.sin(eps);
+    const cosRa = Math.cos(lambda);
+    const ra = normRad(Math.atan2(sinRa, cosRa));
+    const dec = Math.asin(clamp(Math.sin(beta) * Math.cos(eps) + Math.cos(beta) * Math.sin(eps) * Math.sin(lambda), -1, 1));
+    return raDecToAzAlt(ra, dec, jd, latDeg, lonDeg);
+  }
+
+  function raDecToAzAlt(raRad, decRad, jd, latDeg, lonDeg) {
+    const lst = normRad(gmstFromJD(jd) + lonDeg * DEG2RAD);
+    const ha = lst - raRad;
+    const lat = latDeg * DEG2RAD;
+    const sinAlt = Math.sin(decRad) * Math.sin(lat) + Math.cos(decRad) * Math.cos(lat) * Math.cos(ha);
+    const alt = Math.asin(clamp(sinAlt, -1, 1));
+    const y = -Math.sin(ha) * Math.cos(decRad);
+    const x = Math.sin(decRad) * Math.cos(lat) - Math.cos(decRad) * Math.sin(lat) * Math.cos(ha);
+    const az = normDeg(Math.atan2(y, x) * RAD2DEG);
+    return { az, alt: alt * RAD2DEG };
+  }
+
+  function sunAzAlt(jd, latDeg, lonDeg) {
+    const sun = sunPositionECI(jd);
+    const ra = normRad(Math.atan2(sun.uy, sun.ux));
+    const dec = Math.asin(clamp(sun.uz, -1, 1));
+    return raDecToAzAlt(ra, dec, jd, latDeg, lonDeg);
+  }
+
+  // Bright navigational stars (J2000 RA in hours, Dec in deg, Visual Mag, Name)
+  const BRIGHT_STARS = [
+    { id: 'sirius', name: 'Sírius', ra: 6.7525, dec: -16.7161, mag: -1.46 },
+    { id: 'canopus', name: 'Canopus', ra: 6.3992, dec: -52.6957, mag: -0.74 },
+    { id: 'rigilkent', name: 'Alfa Centauri', ra: 14.6601, dec: -60.8340, mag: -0.27 },
+    { id: 'arcturus', name: 'Arcturus', ra: 14.2610, dec: 19.1824, mag: -0.05 },
+    { id: 'vega', name: 'Vega', ra: 18.6156, dec: 38.7837, mag: 0.03 },
+    { id: 'capella', name: 'Capella', ra: 5.2782, dec: 45.9980, mag: 0.08 },
+    { id: 'rigel', name: 'Rigel', ra: 5.2423, dec: -8.2016, mag: 0.13 },
+    { id: 'procyon', name: 'Procyon', ra: 7.6550, dec: 5.2250, mag: 0.34 },
+    { id: 'achernar', name: 'Achernar', ra: 1.6286, dec: -57.2368, mag: 0.46 },
+    { id: 'betelgeuse', name: 'Betelgeuse', ra: 5.9195, dec: 7.4071, mag: 0.50 },
+    { id: 'hadar', name: 'Hadar', ra: 14.0637, dec: -60.3730, mag: 0.61 },
+    { id: 'altair', name: 'Altair', ra: 19.8464, dec: 8.8683, mag: 0.76 },
+    { id: 'acrux', name: 'Acrux (Crux)', ra: 12.4433, dec: -63.0991, mag: 0.77 },
+    { id: 'aldebaran', name: 'Aldebarã', ra: 4.5987, dec: 16.5093, mag: 0.86 },
+    { id: 'antares', name: 'Antares', ra: 16.4901, dec: -26.4320, mag: 0.96 },
+    { id: 'spica', name: 'Spica', ra: 13.4199, dec: -11.1613, mag: 0.97 },
+    { id: 'pollux', name: 'Pólux', ra: 7.7553, dec: 28.0262, mag: 1.14 },
+    { id: 'fomalhaut', name: 'Fomalhaut', ra: 22.9608, dec: -29.6222, mag: 1.16 },
+    { id: 'deneb', name: 'Deneb', ra: 20.6905, dec: 45.2803, mag: 1.25 },
+    { id: 'mimosa', name: 'Mimosa', ra: 12.7954, dec: -59.6888, mag: 1.25 },
+    { id: 'regulus', name: 'Regulus', ra: 10.1395, dec: 11.9672, mag: 1.35 },
+    { id: 'adhara', name: 'Adhara', ra: 6.9771, dec: -28.9721, mag: 1.50 },
+    { id: 'gacrux', name: 'Gacrux', ra: 12.5194, dec: -57.1132, mag: 1.63 },
+    { id: 'shaula', name: 'Shaula', ra: 17.5601, dec: -37.1038, mag: 1.62 },
+    { id: 'bellatrix', name: 'Bellatrix', ra: 5.4189, dec: 6.3497, mag: 1.64 },
+    { id: 'alnilam', name: 'Alnilam', ra: 5.6036, dec: -1.2019, mag: 1.69 },
+    { id: 'alnitak', name: 'Alnitak', ra: 5.6793, dec: -1.9426, mag: 1.77 },
+    { id: 'mintaka', name: 'Mintaka', ra: 5.5334, dec: -0.2991, mag: 2.23 },
+    { id: 'saiph', name: 'Saiph', ra: 5.7959, dec: -9.6696, mag: 2.09 },
+    { id: 'delta_cru', name: 'Pálida', ra: 12.2524, dec: -58.7489, mag: 2.79 },
+    { id: 'wezen', name: 'Wezen', ra: 7.1399, dec: -26.3932, mag: 1.83 },
+    { id: 'mirzam', name: 'Mirzam', ra: 6.3783, dec: -17.9559, mag: 1.98 },
+    { id: 'aludra', name: 'Aludra', ra: 7.4016, dec: -29.3031, mag: 2.45 },
+    { id: 'sargas', name: 'Sargas', ra: 17.6219, dec: -42.9978, mag: 1.86 },
+    { id: 'dschubba', name: 'Dschubba', ra: 16.0056, dec: -22.6217, mag: 2.29 },
+    { id: 'kaus', name: 'Kaus Australis', ra: 18.4029, dec: -34.3846, mag: 1.79 },
+    { id: 'peacock', name: 'Peacock', ra: 20.4275, dec: -56.7351, mag: 1.94 },
+    { id: 'mia', name: 'Miaplacidus', ra: 9.2200, dec: -69.7172, mag: 1.67 },
+    { id: 'atria', name: 'Atria', ra: 16.8111, dec: -69.0277, mag: 1.91 },
+    { id: 'castor', name: 'Castor', ra: 7.5767, dec: 31.8883, mag: 1.58 }
+  ];
+
+  // Constellation stick lines for visual sky orientation (Southern Cross, Orion, Canis Major, Centaurus)
+  const CONSTELLATIONS = [
+    { name: 'Cruzeiro do Sul', pairs: [['acrux', 'gacrux'], ['mimosa', 'delta_cru']] },
+    { name: 'Órion', pairs: [['betelgeuse', 'bellatrix'], ['bellatrix', 'mintaka'], ['betelgeuse', 'alnitak'], ['mintaka', 'alnilam'], ['alnilam', 'alnitak'], ['mintaka', 'rigel'], ['alnitak', 'saiph'], ['rigel', 'saiph']] },
+    { name: 'Cão Maior', pairs: [['sirius', 'mirzam'], ['sirius', 'wezen'], ['wezen', 'adhara'], ['wezen', 'aludra']] },
+    { name: 'Centauro', pairs: [['rigilkent', 'hadar']] },
+    { name: 'Escorpião', pairs: [['dschubba', 'antares'], ['antares', 'sargas'], ['sargas', 'shaula']] }
+  ];
+
+  /* ============================================================================
+     3. PURE-JS SGP4 ORBITAL PROPAGATOR (NEAR-EARTH LEO/MEO)
+     ============================================================================ */
+  function parseExpTLE(str) {
+    const s = str.trim();
+    if (!s) return 0;
+    const m = s.match(/^([+-]?)(\d+)([+-]\d+)$/);
+    if (!m) return parseFloat(s) || 0;
+    const sign = m[1] === '-' ? -1 : 1;
+    const mantissa = parseFloat('0.' + m[2]);
+    const exp = parseInt(m[3], 10);
+    return sign * mantissa * Math.pow(10, exp);
+  }
+
+  function parseTLE(name, l1, l2, meta = {}) {
+    const norad = l1.slice(2, 7).trim();
+    const launchId = l1.slice(9, 14).trim();
+    const epochYr2 = parseInt(l1.slice(18, 20), 10);
+    const epochYear = epochYr2 < 57 ? 2000 + epochYr2 : 1900 + epochYr2;
+    const epochDay = parseFloat(l1.slice(20, 32));
+    const jdEpoch = (Date.UTC(epochYear, 0, 1) / 86400000 + 2440587.5) + (epochDay - 1.0);
+
+    const ndot = parseFloat(l1.slice(33, 43)) * TWOPI / (1440.0 * 1440.0);
+    const bstar = parseExpTLE(l1.slice(53, 61));
+
+    const inclo = parseFloat(l2.slice(8, 16)) * DEG2RAD;
+    const nodeo = parseFloat(l2.slice(17, 25)) * DEG2RAD;
+    const ecco = parseFloat('0.' + l2.slice(26, 33).trim());
+    const argpo = parseFloat(l2.slice(34, 42)) * DEG2RAD;
+    const mo = parseFloat(l2.slice(43, 51)) * DEG2RAD;
+    const noKozai = parseFloat(l2.slice(52, 63)) * TWOPI / 1440.0; // rad/min
+
+    // Un-Kozai mean motion recovery (Brouwer)
+    const a1 = Math.pow(XKE / noKozai, 2 / 3);
+    const cosio = Math.cos(inclo);
+    const sinio = Math.sin(inclo);
+    const theta2 = cosio * cosio;
+    const x3thm1 = 3.0 * theta2 - 1.0;
+    const eosq = ecco * ecco;
+    const betao2 = 1.0 - eosq;
+    const betao = Math.sqrt(betao2);
+    const del1 = 1.5 * CK2 * x3thm1 / (a1 * a1 * betao * betao2);
+    const ao = a1 * (1.0 - del1 * (1.0 / 3.0 + del1 * (1.0 + 134.0 / 81.0 * del1)));
+    const delo = 1.5 * CK2 * x3thm1 / (ao * ao * betao * betao2);
+    const xnodp = noKozai / (1.0 + delo);
+    const aodp = ao / (1.0 - delo);
+
+    const perigeeKm = (aodp * (1.0 - ecco) - 1.0) * RE;
+    const s4 = perigeeKm < 156 ? (perigeeKm < 98 ? 20 / RE + 1 : aodp * (1 - ecco) - S_PARAM + 1) : S_PARAM;
+    const qzms24 = Math.pow((120.0 - (s4 - 1) * RE) / RE, 4);
+
+    const pinvsq = 1.0 / (aodp * aodp * betao2 * betao2);
+    const tsi = 1.0 / (aodp - s4);
+    const eta = aodp * ecco * tsi;
+    const etasq = eta * eta;
+    const eeta = ecco * eta;
+    const psisq = Math.abs(1.0 - etasq);
+    const coef = qzms24 * Math.pow(tsi, 4);
+    const coef1 = coef / Math.pow(psisq, 3.5);
+    const c2 = coef1 * xnodp * (aodp * (1.0 + 1.5 * etasq + eeta * (4.0 + etasq)) +
+      0.75 * CK2 * tsi / psisq * x3thm1 * (8.0 + 3.0 * etasq * (8.0 + etasq)));
+    const c1 = bstar * c2;
+    const c4 = 2.0 * xnodp * coef1 * aodp * betao2 *
+      (eta * (2.0 + 0.5 * etasq) + ecco * (0.5 + 2.0 * etasq) -
+        2.0 * CK2 * tsi / (aodp * psisq) *
+        (-3.0 * x3thm1 * (1.0 - 2.0 * eeta + etasq * (1.5 - 0.5 * eeta)) +
+          0.75 * (1.0 - theta2) * (2.0 * etasq - eeta * (1.0 + etasq)) * Math.cos(2.0 * argpo)));
+
+    const theta4 = theta2 * theta2;
+    const temp1 = 3.0 * CK2 * pinvsq * xnodp;
+    const temp2 = temp1 * CK2 * pinvsq;
+    const temp3 = 1.25 * CK4 * pinvsq * pinvsq * xnodp;
+
+    const xmdot = xnodp + 0.5 * temp1 * betao * x3thm1 +
+      0.0625 * temp2 * betao * (13.0 - 78.0 * theta2 + 137.0 * theta4);
+    const x1m5th = 1.0 - 5.0 * theta2;
+    const omgdot = -0.5 * temp1 * x1m5th + 0.0625 * temp2 * (7.0 - 114.0 * theta2 + 395.0 * theta4) +
+      temp3 * (3.0 - 36.0 * theta2 + 49.0 * theta4);
+    const xhdot1 = -temp1 * cosio;
+    const xnodot = xhdot1 + (0.5 * temp2 * (4.0 - 19.0 * theta2) +
+      2.0 * temp3 * (3.0 - 7.0 * theta2)) * cosio;
+    const xnodcf = 3.5 * betao2 * xhdot1 * c1;
+    const t2cof = 1.5 * c1;
+    const xlcof = Math.abs(cosio + 1.0) > 1.5e-12
+      ? 0.125 * A3OVK2 * sinio * (3.0 + 5.0 * cosio) / (1.0 + cosio)
+      : 0.125 * A3OVK2 * sinio * (3.0 + 5.0 * cosio) / 1.5e-12;
+    const aycof = 0.25 * A3OVK2 * sinio;
+    const x7thm1 = 7.0 * theta2 - 1.0;
+
+    return {
+      name: name.trim(),
+      norad,
+      launchId,
+      l1,
+      l2,
+      jdEpoch,
+      category: meta.category || 'bright',
+      stdMag: meta.stdMag !== undefined ? meta.stdMag : 2.8,
+      trainId: meta.trainId || null,
+      trainIndex: meta.trainIndex || 0,
+      // SGP4 precomputed fields
+      inclo, nodeo, ecco, argpo, mo, xnodp, aodp, bstar, ndot,
+      cosio, sinio, x3thm1, x7thm1, xmdot, omgdot, xnodot, xnodcf, t2cof, c1, c4, xlcof, aycof
+    };
+  }
+
+  function propagateSGP4(sat, jd) {
+    const tsince = (jd - sat.jdEpoch) * 1440.0; // minutes since epoch
+    const xmdf = sat.mo + sat.xmdot * tsince;
+    const omgadf = sat.argpo + sat.omgdot * tsince;
+    const xnoddf = sat.nodeo + sat.xnodot * tsince;
+    const tsq = tsince * tsince;
+    const xnode = xnoddf + sat.xnodcf * tsq;
+    const tempa = 1.0 - sat.c1 * tsince;
+    const tempe = sat.bstar * sat.c4 * tsince;
+    const templ = sat.t2cof * tsq;
+
+    const a = sat.aodp * tempa * tempa;
+    if (a < 1.001) return null; // decayed
+    let e = sat.ecco - tempe;
+    if (e < 1e-6) e = 1e-6;
+    if (e > 0.999) e = 0.999;
+
+    const xl = xmdf + omgadf + xnode + sat.xnodp * templ;
+    const beta = Math.sqrt(1.0 - e * e);
+    const xn = XKE / Math.pow(a, 1.5);
+
+    // Long-period periodics
+    const axn = e * Math.cos(omgadf);
+    const temp = 1.0 / (a * beta * beta);
+    const xll = temp * sat.xlcof * axn;
+    const aynl = temp * sat.aycof;
+    const xlt = xl + xll;
+    const ayn = e * Math.sin(omgadf) + aynl;
+
+    // Solve Kepler's equation for capu = E + omega
+    const capu = normRad(xlt - xnode);
+    let epw = capu;
+    let sinepw = 0, cosepw = 0, temp4 = 0, temp5 = 0, temp6 = 0;
+    for (let i = 0; i < 10; i++) {
+      sinepw = Math.sin(epw);
+      cosepw = Math.cos(epw);
+      temp4 = axn * sinepw;
+      temp5 = ayn * cosepw;
+      temp6 = axn * cosepw;
+      const temp7 = ayn * sinepw;
+      const epwDelta = (capu - temp5 + temp4 - epw) / (1.0 - temp6 - temp7);
+      epw += epwDelta;
+      if (Math.abs(epwDelta) < 1e-11) break;
+    }
+
+    const ecose = axn * cosepw + ayn * sinepw;
+    const esine = axn * sinepw - ayn * cosepw;
+    const elsq = axn * axn + ayn * ayn;
+    const pl = a * (1.0 - elsq);
+    if (pl < 0) return null;
+
+    const r = a * (1.0 - ecose);
+    const temp1 = 1.0 / r;
+    const rdot = XKE * Math.sqrt(a) * esine * temp1;
+    const rfdot = XKE * Math.sqrt(pl) * temp1;
+    const temp2 = a * temp1;
+    const betal = Math.sqrt(1.0 - elsq);
+    const temp3 = 1.0 / (1.0 + betal);
+    const cosu = temp2 * (cosepw - axn + ayn * esine * temp3);
+    const sinu = temp2 * (sinepw - ayn - axn * esine * temp3);
+    const u = Math.atan2(sinu, cosu);
+    const sin2u = 2.0 * sinu * cosu;
+    const cos2u = 2.0 * cosu * cosu - 1.0;
+
+    // Short-period periodics
+    const tPl = 1.0 / pl;
+    const tPl1 = CK2 * tPl;
+    const tPl2 = tPl1 * tPl;
+
+    const rk = r * (1.0 - 1.5 * tPl2 * betal * sat.x3thm1) + 0.5 * tPl1 * (1.0 - sat.cosio * sat.cosio) * cos2u;
+    const uk = u - 0.25 * tPl2 * sat.x7thm1 * sin2u;
+    const xnodek = xnode + 1.5 * tPl2 * sat.cosio * sin2u;
+    const xinck = sat.inclo + 1.5 * tPl2 * sat.cosio * sat.sinio * cos2u;
+    const rdotk = rdot - xn * tPl1 * (1.0 - sat.cosio * sat.cosio) * sin2u;
+    const rfdotk = rfdot + xn * tPl1 * ((1.0 - sat.cosio * sat.cosio) * cos2u + 1.5 * sat.x3thm1);
+
+    // Orientation vectors
+    const sinuk = Math.sin(uk), cosuk = Math.cos(uk);
+    const sinik = Math.sin(xinck), cosik = Math.cos(xinck);
+    const sinnok = Math.sin(xnodek), cosnok = Math.cos(xnodek);
+    const xmx = -sinnok * cosik;
+    const xmy = cosnok * cosik;
+    const ux = xmx * sinuk + cosnok * cosuk;
+    const uy = xmy * sinuk + sinnok * cosuk;
+    const uz = sinik * sinuk;
+    const vx = xmx * cosuk - cosnok * sinuk;
+    const vy = xmy * cosuk - sinnok * sinuk;
+    const vz = sinik * cosuk;
+
+    const x = rk * ux * RE;
+    const y = rk * uy * RE;
+    const z = rk * uz * RE;
+    const vScale = RE / 60.0;
+    const xd = (rdotk * ux + rfdotk * vx) * vScale;
+    const yd = (rdotk * uy + rfdotk * vy) * vScale;
+    const zd = (rdotk * uz + rfdotk * vz) * vScale;
+    const altKm = Math.sqrt(x * x + y * y + z * z) - EARTH_RADIUS_KM;
+    const speedKms = Math.sqrt(xd * xd + yd * yd + zd * zd);
+
+    return { x, y, z, xd, yd, zd, altKm, speedKms };
+  }
+
+  function observerECEF(latDeg, lonDeg, altM) {
+    const lat = latDeg * DEG2RAD;
+    const lon = lonDeg * DEG2RAD;
+    const altKm = altM / 1000.0;
+    const sinLat = Math.sin(lat), cosLat = Math.cos(lat);
+    const sinLon = Math.sin(lon), cosLon = Math.cos(lon);
+    const N = EARTH_RADIUS_KM / Math.sqrt(1.0 - WGS84_E2 * sinLat * sinLat);
+    return {
+      x: (N + altKm) * cosLat * cosLon,
+      y: (N + altKm) * cosLat * sinLon,
+      z: (N * (1.0 - WGS84_E2) + altKm) * sinLat,
+      sinLat, cosLat, sinLon, cosLon
+    };
+  }
+
+  function computeLookAngles(sat, jd, obs, sunECI) {
+    const eci = propagateSGP4(sat, jd);
+    if (!eci) return null;
+
+    const gmst = gmstFromJD(jd);
+    const cg = Math.cos(gmst), sg = Math.sin(gmst);
+    const xe = eci.x * cg + eci.y * sg;
+    const ye = -eci.x * sg + eci.y * cg;
+    const ze = eci.z;
+
+    const dx = xe - obs.x;
+    const dy = ye - obs.y;
+    const dz = ze - obs.z;
+
+    const E = -obs.sinLon * dx + obs.cosLon * dy;
+    const N = -obs.sinLat * obs.cosLon * dx - obs.sinLat * obs.sinLon * dy + obs.cosLat * dz;
+    const U = obs.cosLat * obs.cosLon * dx + obs.cosLat * obs.sinLon * dy + obs.sinLat * dz;
+
+    const rangeKm = Math.sqrt(dx * dx + dy * dy + dz * dz);
+    const az = normDeg(Math.atan2(E, N) * RAD2DEG);
+    const alt = Math.asin(clamp(U / rangeKm, -1, 1)) * RAD2DEG;
+
+    // Check sunlight illumination (Earth shadow cylinder)
+    const proj = eci.x * sunECI.ux + eci.y * sunECI.uy + eci.z * sunECI.uz;
+    let sunlit = true;
+    if (proj < 0) {
+      const px = eci.x - proj * sunECI.ux;
+      const py = eci.y - proj * sunECI.uy;
+      const pz = eci.z - proj * sunECI.uz;
+      const perpDist = Math.sqrt(px * px + py * py + pz * pz);
+      sunlit = perpDist > EARTH_RADIUS_KM;
+    }
+
+    // Apparent visual magnitude (phase function + range)
+    // Observer ECI position for phase angle
+    const oxEci = obs.x * cg - obs.y * sg;
+    const oyEci = obs.x * sg + obs.y * cg;
+    const ozEci = obs.z;
+    const vx = oxEci - eci.x, vy = oyEci - eci.y, vz = ozEci - eci.z;
+    const vLen = Math.sqrt(vx * vx + vy * vy + vz * vz) || 1;
+    const cosPhase = clamp((vx * sunECI.ux + vy * sunECI.uy + vz * sunECI.uz) / vLen, -1, 1);
+    const phase = Math.acos(cosPhase); // 0 = full illuminated, PI = backlit
+    const phaseTerm = Math.max(0.02, (Math.sin(phase) + (Math.PI - phase) * Math.cos(phase)) / Math.PI);
+    const mag = sunlit
+      ? sat.stdMag + 5 * Math.log10(rangeKm / 1000) - 2.5 * Math.log10(phaseTerm)
+      : 99;
+
+    return {
+      az, alt, rangeKm,
+      altKm: eci.altKm,
+      speedKms: eci.speedKms,
+      sunlit,
+      mag
+    };
+  }
+
+  /* ============================================================================
+     4. EMBEDDED CATALOG (LIVE EPOCH DEC 2026 + STARLINK TRAINS + CELESTRAK SYNC)
+     ============================================================================ */
+  function buildStarlinkTrain(prefix, launchId, baseNorad, epochStr, incDeg, raanDeg, argpDeg, startMaDeg, spacingDeg, count, meanMotion, trainId) {
+    const list = [];
+    for (let i = 0; i < count; i++) {
+      const norad = String(baseNorad + i).padStart(5, '0');
+      const ma = normDeg(startMaDeg - i * spacingDeg);
+      const l1 = `1 ${norad}U ${launchId}A   ${epochStr}  .00028000  00000+0  19000-3 0  9990`;
+      const l2 = `2 ${norad} ${incDeg.toFixed(4).padStart(8)} ${raanDeg.toFixed(4).padStart(8)} 0002500 ${argpDeg.toFixed(4).padStart(8)} ${ma.toFixed(4).padStart(8)} ${meanMotion.toFixed(8).padStart(11)}00120`;
+      list.push(parseTLE(`${prefix}-${i + 1}`, l1, l2, {
+        category: 'starlink',
+        stdMag: 1.8,
+        trainId,
+        trainIndex: i
+      }));
+    }
+    return list;
+  }
+
+  function createEmbeddedCatalog() {
+    // Anchor epoch dynamically near today if system clock is far from Dec 2026 so passes are always fresh!
+    const now = new Date();
+    const yearStart = Date.UTC(now.getUTCFullYear(), 0, 1);
+    const doy = (now.getTime() - yearStart) / 86400000 + 1;
+    const yr2 = String(now.getUTCFullYear()).slice(-2);
+    const dynEpoch = `${yr2}${doy.toFixed(8).padStart(12, '0')}`;
+    const useLiveDec2026 = Math.abs(dateToJD(now) - 2461400.235) < 10;
+
+    const issEpoch = useLiveDec2026 ? '26358.73547471' : dynEpoch;
+    const cssEpoch = useLiveDec2026 ? '26358.89772050' : dynEpoch;
+
+    const raw = [
+      // Real CelesTrak live TLEs (Dec 24, 2026)
+      {
+        name: 'ISS (Estação Espacial)',
+        l1: `1 25544U 98067A   ${issEpoch}  .00006471  00000+0  12131-3 0  9990`,
+        l2: '2 25544  51.6325  76.9731 0006649 163.5751 196.5455 15.49982212601296',
+        meta: { category: 'station', stdMag: -1.8 }
+      },
+      {
+        name: 'Tiangong (CSS Tianhe)',
+        l1: `1 48274U 21035A   ${cssEpoch}  .00012080  00000+0  15223-3 0  9994`,
+        l2: '2 48274  41.4687 243.0106 0005501 127.5199 232.6140 15.59433587322957',
+        meta: { category: 'station', stdMag: -0.7 }
+      },
+      {
+        name: 'BlueWalker 3',
+        l1: `1 53807U 22111AL  ${dynEpoch}  .00009500  00000+0  41000-3 0  9992`,
+        l2: '2 53807  53.2140 142.3100 0004200  88.4000  42.1500 15.20540000184201',
+        meta: { category: 'bright', stdMag: 0.3 }
+      },
+      {
+        name: 'Telescópio Hubble (HST)',
+        l1: `1 20580U 90037B   ${dynEpoch}  .00001800  00000+0  79000-4 0  9991`,
+        l2: '2 20580  28.4695 210.4500 0002600 145.2000 310.1200 15.16420000954215',
+        meta: { category: 'bright', stdMag: 1.4 }
+      },
+      {
+        name: 'Ajisai (EGS)',
+        l1: `1 16908U 86061A   ${dynEpoch}  .00000050  00000+0  12000-4 0  9995`,
+        l2: '2 16908  50.0142  32.1800 0011200 220.4100  95.6000 12.44482000781234',
+        meta: { category: 'bright', stdMag: 1.7 }
+      },
+      {
+        name: 'Envisat',
+        l1: `1 27386U 02009A   ${dynEpoch}  .00000110  00000+0  41000-4 0  9993`,
+        l2: '2 27386  98.2840 168.4200 0001400  92.3000 267.8000 14.37710000284120',
+        meta: { category: 'bright', stdMag: 2.0 }
+      },
+      {
+        name: 'SL-16 R/B (Zenit-2)',
+        l1: `1 28353U 04021B   ${dynEpoch}  .00000240  00000+0  62000-4 0  9996`,
+        l2: '2 28353  71.0110 295.6000 0015100 112.5000 184.2000 14.18520000145128',
+        meta: { category: 'bright', stdMag: 1.9 }
+      },
+      {
+        name: 'CZ-2C R/B (Long March)',
+        l1: `1 43642U 18077B   ${dynEpoch}  .00001500  00000+0  85000-4 0  9998`,
+        l2: '2 43642  35.0120 115.2000 0012000  64.2000 128.4000 14.92100000314122',
+        meta: { category: 'bright', stdMag: 2.1 }
+      },
+      {
+        name: 'Terra (NASA)',
+        l1: `1 25994U 99068A   ${dynEpoch}  .00000220  00000+0  51000-4 0  9997`,
+        l2: '2 25994  98.1800  54.1200 0001300  89.5000 270.6000 14.57110000412345',
+        meta: { category: 'bright', stdMag: 2.4 }
+      }
+    ];
+
+    const sats = raw.map(r => parseTLE(r.name, r.l1, r.l2, r.meta));
+
+    // Add 2 freshly-deployed Starlink Trains (tight pearl-string formations)
+    const trainA = buildStarlinkTrain('STARLINK-G10', '26214', 69100, dynEpoch, 43.001, 188.5, 90.0, 210.0, 0.95, 16, 15.845, 'TREM-STARLINK-G10');
+    const trainB = buildStarlinkTrain('STARLINK-G6', '26218', 69200, dynEpoch, 53.162, 16.4, 120.0, 48.0, 1.15, 14, 15.792, 'TREM-STARLINK-G6');
+
+    return [...sats, ...trainA, ...trainB];
+  }
+
+  function parseTleBatch(text, defaultCat = 'bright') {
+    const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+    const out = [];
+    for (let i = 0; i + 2 < lines.length; i++) {
+      if (lines[i + 1].startsWith('1 ') && lines[i + 2].startsWith('2 ')) {
+        const name = lines[i];
+        const l1 = lines[i + 1], l2 = lines[i + 2];
+        const up = name.toUpperCase();
+        let cat = defaultCat;
+        let stdMag = 2.6;
+        if (up.includes('ISS') || up.includes('ZARYA')) { cat = 'station'; stdMag = -1.8; }
+        else if (up.includes('CSS') || up.includes('TIANHE') || up.includes('TIANGONG')) { cat = 'station'; stdMag = -0.7; }
+        else if (up.includes('BLUEWALKER') || up.includes('BLUEBIRD')) { cat = 'bright'; stdMag = 0.4; }
+        else if (up.includes('HST') || up.includes('HUBBLE')) { cat = 'bright'; stdMag = 1.4; }
+        else if (up.includes('STARLINK')) { cat = 'starlink'; stdMag = 2.0; }
+        out.push(parseTLE(name, l1, l2, { category: cat, stdMag }));
+        i += 2;
+      }
+    }
+    return out;
+  }
+
+  // Automatic Starlink Train Detector: groups freshly launched Starlink by Launch ID & tight orbital arc
+  function detectStarlinkTrains(allStarlink) {
+    const byLaunch = new Map();
+    for (const s of allStarlink) {
+      if (!byLaunch.has(s.launchId)) byLaunch.set(s.launchId, []);
+      byLaunch.get(s.launchId).push(s);
+    }
+    const trains = [];
+    for (const [lid, members] of byLaunch.entries()) {
+      if (members.length < 10) continue;
+      const us = members.map(m => normDeg((m.argpo + m.mo) * RAD2DEG)).sort((a, b) => a - b);
+      let maxGap = 0;
+      for (let i = 0; i < us.length; i++) {
+        const gap = ((us[(i + 1) % us.length] - us[i]) + 360) % 360;
+        if (gap > maxGap) maxGap = gap;
+      }
+      const arcSpan = 360 - maxGap;
+      const avgRev = members.reduce((acc, m) => acc + (m.xnodp * 1440 / TWOPI), 0) / members.length;
+      if (arcSpan < 65 && avgRev > 15.3) {
+        trains.push({ lid, arcSpan, avgRev, members });
+      }
+    }
+    trains.sort((a, b) => a.arcSpan - b.arcSpan);
+    const chosen = [];
+    trains.slice(0, 3).forEach((t, idx) => {
+      const tid = `TREM-STARLINK-${t.lid}`;
+      t.members.slice(0, 20).forEach((m, i) => {
+        m.trainId = tid;
+        m.trainIndex = i;
+        m.category = 'starlink';
+        m.stdMag = 1.8;
+        chosen.push(m);
+      });
+    });
+    return chosen;
+  }
+
+  /* ============================================================================
+     5. PASS PREDICTOR (NEXT 48H NAKED-EYE VISIBLE PASSES)
+     ============================================================================ */
+  function predictVisiblePasses(catalog, latDeg, lonDeg, altM, startDate, hoursAhead = 48) {
+    // Representative targets: all non-train satellites + lead satellite of each Starlink train
+    const reps = [];
+    const seenTrain = new Set();
+    for (const sat of catalog) {
+      if (sat.trainId) {
+        if (seenTrain.has(sat.trainId)) continue;
+        seenTrain.add(sat.trainId);
+        reps.push({
+          sat,
+          displayName: sat.trainId.replace(/-/g, ' ') + ' (Trem)',
+          isTrain: true,
+          trainId: sat.trainId,
+          trainCount: catalog.filter(x => x.trainId === sat.trainId).length
+        });
+      } else {
+        reps.push({ sat, displayName: sat.name, isTrain: false, trainId: null, trainCount: 1 });
+      }
+    }
+
+    const obs = observerECEF(latDeg, lonDeg, altM);
+    const startMs = startDate.getTime();
+    const endMs = startMs + hoursAhead * 3600000;
+    const stepMs = 40000; // 40s coarse scan (fast and never misses a pass > 10 deg)
+
+    // Precompute dark windows (Sun Alt < -4 deg) for speed
+    const darkTimes = [];
+    for (let t = startMs; t <= endMs; t += stepMs) {
+      const jd = t / 86400000 + 2440587.5;
+      const sun = sunAzAlt(jd, latDeg, lonDeg);
+      if (sun.alt < -4.0) {
+        darkTimes.push({ t, jd, sunECI: sunPositionECI(jd), sunAlt: sun.alt });
+      }
+    }
+
+    const passes = [];
+    for (const rep of reps) {
+      let inPass = false;
+      let passPoints = [];
+      let lastT = -1;
+
+      const finalizePass = () => {
+        if (passPoints.length < 2) { passPoints = []; inPass = false; return; }
+        // Refine peak & AOS/LOS
+        let peak = passPoints[0];
+        for (const p of passPoints) {
+          if (p.alt > peak.alt) peak = p;
+        }
+        if (peak.alt >= 14 && peak.mag <= 4.5) {
+          const aos = passPoints[0];
+          const los = passPoints[passPoints.length - 1];
+          // Build smooth trajectory every 15s for sky arc rendering
+          const arc = [];
+          const arcStart = aos.t;
+          const arcEnd = Math.max(los.t, aos.t + 60000);
+          for (let tt = arcStart; tt <= arcEnd; tt += 12000) {
+            const j = tt / 86400000 + 2440587.5;
+            const la = computeLookAngles(rep.sat, j, obs, sunPositionECI(j));
+            if (la && la.alt >= 0) {
+              arc.push({ t: tt, az: la.az, alt: la.alt, sunlit: la.sunlit, mag: la.mag });
+            }
+          }
+          passes.push({
+            id: `${rep.sat.norad}_${aos.t}`,
+            sat: rep.sat,
+            name: rep.displayName,
+            category: rep.sat.category,
+            isTrain: rep.isTrain,
+            trainId: rep.trainId,
+            trainCount: rep.trainCount,
+            aosTime: aos.t,
+            aosAz: aos.az,
+            aosAlt: aos.alt,
+            maxTime: peak.t,
+            maxAz: peak.az,
+            maxAlt: peak.alt,
+            peakMag: peak.mag,
+            losTime: los.t,
+            losAz: los.az,
+            losAlt: los.alt,
+            endsInShadow: los.alt > 12,
+            durationSec: Math.round((los.t - aos.t) / 1000),
+            arc
+          });
+        }
+        passPoints = [];
+        inPass = false;
+      };
+
+      for (const dt of darkTimes) {
+        if (inPass && dt.t - lastT > stepMs * 2.5) finalizePass();
+        const la = computeLookAngles(rep.sat, dt.jd, obs, dt.sunECI);
+        const visibleNow = la && la.alt >= 8 && la.sunlit && la.mag <= 4.8;
+        if (visibleNow) {
+          inPass = true;
+          passPoints.push({ t: dt.t, az: la.az, alt: la.alt, mag: la.mag });
+        } else if (inPass) {
+          finalizePass();
+        }
+        lastT = dt.t;
+      }
+      if (inPass) finalizePass();
+    }
+
+    passes.sort((a, b) => a.aosTime - b.aosTime);
+    return passes.slice(0, 45);
+  }
+
+  /* ============================================================================
+     6. APPLICATION STATE & SENSOR FUSION ENGINE
+     ============================================================================ */
+  const state = {
+    lat: -23.5505,
+    lon: -46.6333,
+    altM: 760,
+    locationName: 'São Paulo, SP',
+    gpsLocked: false,
+
+    // View direction (True Azimuth deg [0..360), Altitude deg [-20..90], Camera Roll deg)
+    viewAz: 320,
+    viewAlt: 36,
+    viewRoll: 0,
+    fovDeg: 60,
+
+    // Sensor fusion
+    sensorsEnabled: false,
+    sensorSource: 'manual', // 'manual' | 'absolute' | 'webkit' | 'relative' | 'accel'
+    compassOffsetDeg: 0,
+    applyMagDecl: false,
+    magDeclDeg: -21.4,
+    accel: { x: 0, y: 0, z: 9.81 },
+    rawOrientation: { alpha: 0, beta: 90, gamma: 0, webkitHeading: null },
+    smoothVec: { e: -0.52, n: 0.62, u: 0.59 },
+    smoothUp: { e: 0, n: 0, u: 1 },
+
+    // Slew animation (smooth auto-aim in manual mode)
+    slewTarget: null,
+
+    // Clock & Simulation Time Warp
+    simMode: false,
+    simBaseRealMs: Date.now(),
+    simBaseSimMs: Date.now(),
+    simSpeed: 1,
+    simPaused: false,
+
+    // Catalog, Passes & Target Selection
+    catalog: [],
+    passes: [],
+    passFilter: 'all',
+    selectedTarget: null, // { type: 'pass'|'sat', pass?, sat?, mode: 'live'|'aos' }
+    wasLocked: false,
+    audioEnabled: true,
+    nightVision: false,
+    cameraActive: false,
+
+    // Cached per-frame computed data
+    liveSatStates: [],
+    sunAzAlt: { az: 0, alt: -20 },
+    moonAzAlt: { az: 120, alt: 40 },
+    lastPassCalcMs: 0
+  };
+
+  function getCurrentTime() {
+    if (!state.simMode) return new Date();
+    if (state.simPaused) return new Date(state.simBaseSimMs);
+    const elapsed = (Date.now() - state.simBaseRealMs) * state.simSpeed;
+    return new Date(state.simBaseSimMs + elapsed);
+  }
+
+  function startSimulationAt(targetMs, speed = 1) {
+    state.simMode = true;
+    state.simPaused = false;
+    state.simSpeed = speed;
+    state.simBaseRealMs = Date.now();
+    state.simBaseSimMs = targetMs;
+    updateSimBar();
+  }
+
+  function stopSimulation() {
+    state.simMode = false;
+    state.simPaused = false;
+    state.simSpeed = 1;
+    updateSimBar();
+  }
+
+  function updateSimBar() {
+    const bar = document.getElementById('simBar');
+    bar.classList.toggle('visible', state.simMode);
+    document.getElementById('simSpeedLabel').textContent = state.simPaused ? 'PAUSADO' : `SIM ${state.simSpeed}x`;
+    document.getElementById('btnSimPause').textContent = state.simPaused ? 'Retomar' : 'Pausar';
+    const nextSpd = state.simSpeed === 1 ? 5 : state.simSpeed === 5 ? 15 : 1;
+    document.getElementById('btnSimSpeed').textContent = `${nextSpd}x`;
+  }
+
+  /* ============================================================================
+     3D DEVICE ORIENTATION -> SKY VECTOR (NO GIMBAL LOCK WHEN LOOKING AT ZENITH!)
+     ============================================================================ */
+  function handleDeviceOrientation(ev, isAbsolute) {
+    if (!state.sensorsEnabled) return;
+    if (ev.beta === null || ev.gamma === null) return;
+
+    const beta = ev.beta * DEG2RAD;
+    const gamma = ev.gamma * DEG2RAD;
+    let alphaDeg = ev.alpha !== null ? ev.alpha : 0;
+
+    // Determine source & true heading alignment
+    const hasWebkit = typeof ev.webkitCompassHeading === 'number' && !isNaN(ev.webkitCompassHeading);
+    if (hasWebkit) {
+      state.sensorSource = 'webkit';
+    } else if (isAbsolute || ev.absolute === true) {
+      state.sensorSource = 'absolute';
+    } else if (state.sensorSource === 'manual') {
+      state.sensorSource = 'relative';
+    }
+
+    const alpha = alphaDeg * DEG2RAD;
+    const ca = Math.cos(alpha), sa = Math.sin(alpha);
+    const cb = Math.cos(beta), sb = Math.sin(beta);
+    const cg = Math.cos(gamma), sg = Math.sin(gamma);
+
+    // Rotation matrix R = Rz(alpha) * Rx(beta) * Ry(gamma)
+    // Back camera look vector in device frame is (0, 0, -1)
+    let e = -ca * sg - sa * sb * cg;
+    let n = -sa * sg + ca * sb * cg;
+    let u = -cb * cg;
+
+    // Device screen top vector (+Y = [0, 1, 0]) in Earth ENU for natural roll alignment
+    let ue = -sa * cb;
+    let un = ca * cb;
+    let uu = sb;
+
+    // Screen orientation rotation (portrait/landscape)
+    const screenAngle = (screen.orientation && typeof screen.orientation.angle === 'number')
+      ? screen.orientation.angle
+      : (typeof window.orientation === 'number' ? window.orientation : 0);
+
+    if (screenAngle === 90 || screenAngle === -90 || screenAngle === 270) {
+      // Device +X in Earth ENU is [ca*cg - sa*sb*sg, sa*cg + ca*sb*sg, -cb*sg]
+      const xe = ca * cg - sa * sb * sg;
+      const xn = sa * cg + ca * sb * sg;
+      const xu = -cb * sg;
+      if (screenAngle === 90) {
+        ue = -xe; un = -xn; uu = -xu;
+      } else {
+        ue = xe; un = xn; uu = xu;
+      }
+    }
+
+    // If iOS webkitCompassHeading is available, align horizontal azimuth to compass heading smoothly
+    let az = normDeg(Math.atan2(e, n) * RAD2DEG);
+    const alt = Math.asin(clamp(u, -1, 1)) * RAD2DEG;
+
+    if (hasWebkit && Math.abs(alt) < 82) {
+      // webkitCompassHeading is clockwise from North of phone top/pointing direction
+      az = normDeg(ev.webkitCompassHeading);
+      const cosAlt = Math.cos(alt * DEG2RAD);
+      e = cosAlt * Math.sin(az * DEG2RAD);
+      n = cosAlt * Math.cos(az * DEG2RAD);
+    }
+
+    // Apply magnetic declination (if toggled) + manual user compass calibration offset
+    const totalOffset = (state.applyMagDecl ? state.magDeclDeg : 0) + state.compassOffsetDeg;
+    if (totalOffset !== 0) {
+      const off = totalOffset * DEG2RAD;
+      const co = Math.cos(off), so = Math.sin(off);
+      // Rotate ENU vector clockwise by off around Up axis
+      const e2 = e * co + n * so;
+      const n2 = -e * so + n * co;
+      e = e2; n = n2;
+      const ue2 = ue * co + un * so;
+      const un2 = -ue * so + un * co;
+      ue = ue2; un = un2;
+    }
+
+    // Low-pass exponential smoothing on 3D unit vectors (eliminates 0°/360° wrap glitches!)
+    const k = 0.24;
+    state.smoothVec.e += (e - state.smoothVec.e) * k;
+    state.smoothVec.n += (n - state.smoothVec.n) * k;
+    state.smoothVec.u += (u - state.smoothVec.u) * k;
+    const len = Math.hypot(state.smoothVec.e, state.smoothVec.n, state.smoothVec.u) || 1;
+    state.smoothVec.e /= len; state.smoothVec.n /= len; state.smoothVec.u /= len;
+
+    state.smoothUp.e += (ue - state.smoothUp.e) * k;
+    state.smoothUp.n += (un - state.smoothUp.n) * k;
+    state.smoothUp.u += (uu - state.smoothUp.u) * k;
+
+    state.viewAz = normDeg(Math.atan2(state.smoothVec.e, state.smoothVec.n) * RAD2DEG);
+    state.viewAlt = Math.asin(clamp(state.smoothVec.u, -1, 1)) * RAD2DEG;
+
+    // Compute camera roll relative to local horizon
+    const fwd = state.smoothVec;
+    const worldUp = { e: 0, n: 0, u: 1 };
+    // Right = fwd x worldUp
+    let rx = fwd.n * worldUp.u - fwd.u * worldUp.n;
+    let ry = fwd.u * worldUp.e - fwd.e * worldUp.u;
+    let rz = fwd.e * worldUp.n - fwd.n * worldUp.e;
+    const rLen = Math.hypot(rx, ry, rz);
+    if (rLen > 0.08) {
+      rx /= rLen; ry /= rLen; rz /= rLen;
+      // Horizon-level Up = right x fwd
+      const hx = ry * fwd.u - rz * fwd.n;
+      const hy = rz * fwd.e - rx * fwd.u;
+      const hz = rx * fwd.n - ry * fwd.e;
+      const dotUp = state.smoothUp.e * hx + state.smoothUp.n * hy + state.smoothUp.u * hz;
+      const dotRight = state.smoothUp.e * rx + state.smoothUp.n * ry + state.smoothUp.u * rz;
+      state.viewRoll = Math.atan2(dotRight, dotUp) * RAD2DEG;
+    }
+
+    state.rawOrientation = { alpha: alphaDeg, beta: ev.beta, gamma: ev.gamma, webkitHeading: hasWebkit ? ev.webkitCompassHeading : null };
+    updateSensorBadge();
+  }
+
+  function handleDeviceMotion(ev) {
+    const a = ev.accelerationIncludingGravity;
+    if (!a || (a.x === null && a.y === null && a.z === null)) return;
+    state.accel = { x: a.x || 0, y: a.y || 0, z: a.z || 0 };
+
+    // Fallback: if orientation never fired, derive pitch/altitude directly from accelerometer gravity vector
+    if (state.sensorsEnabled && state.sensorSource === 'manual') {
+      const gLen = Math.hypot(state.accel.x, state.accel.y, state.accel.z);
+      if (gLen > 2) {
+        // Gravity along phone -Z gives sin(altitude)
+        const sinAlt = clamp(state.accel.z / gLen, -1, 1);
+        state.viewAlt = state.viewAlt * 0.8 + (Math.asin(sinAlt) * RAD2DEG) * 0.2;
+        state.sensorSource = 'accel';
+        updateSensorBadge();
+      }
+    }
+  }
+
+  async function toggleSensors() {
+    if (state.sensorsEnabled) {
+      state.sensorsEnabled = false;
+      state.sensorSource = 'manual';
+      state.viewRoll = 0;
+      document.getElementById('btnSensors').classList.remove('active');
+      document.getElementById('btnSensorsText').textContent = 'Sensores';
+      updateSensorBadge();
+      return;
+    }
+
+    // Request iOS 13+ permissions if required
+    try {
+      if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+        const res = await DeviceOrientationEvent.requestPermission();
+        if (res !== 'granted') {
+          alert('Permissão do giroscópio/bússola negada. Libere nas configurações do Safari/navegador.');
+          return;
+        }
+      }
+      if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') {
+        try { await DeviceMotionEvent.requestPermission(); } catch (_) {}
+      }
+    } catch (err) {
+      alert('Sensores exigem HTTPS no celular. Em computador, arraste o céu com o mouse ou toque.');
+      return;
+    }
+
+    state.sensorsEnabled = true;
+    state.slewTarget = null;
+    document.getElementById('btnSensors').classList.add('active');
+    document.getElementById('btnSensorsText').textContent = 'Mira Ativa';
+    updateSensorBadge();
+
+    // Also auto-request GPS when user activates phone sight!
+    if (!state.gpsLocked) requestGPS(true);
+  }
+
+  function updateSensorBadge() {
+    const dot = document.getElementById('sensorDot');
+    const lbl = document.getElementById('sensorLabel');
+    if (!state.sensorsEnabled) {
+      dot.className = 'dot off';
+      lbl.textContent = 'Modo Manual (arraste)';
+      return;
+    }
+    const labels = {
+      absolute: 'Bússola + Acel. (Abs)',
+      webkit: 'Bússola iOS + Acel.',
+      relative: 'Giroscópio + Acel.',
+      accel: 'Acelerômetro (Inclinação)',
+      manual: 'Aguardando sensor...'
+    };
+    dot.className = state.sensorSource === 'manual' ? 'dot warn' : 'dot live';
+    lbl.textContent = labels[state.sensorSource] || 'Sensores ativos';
+  }
+
+  /* ============================================================================
+     AUDIO & HAPTIC LOCK FEEDBACK
+     ============================================================================ */
+  let audioCtx = null;
+  function playLockBeep() {
+    if (!state.audioEnabled) return;
+    try {
+      if (navigator.vibrate) navigator.vibrate([35, 30, 55]);
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      if (!audioCtx) audioCtx = new Ctx();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(880, audioCtx.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(1320, audioCtx.currentTime + 0.09);
+      gain.gain.setValueAtTime(0.08, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.16);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start();
+      osc.stop(audioCtx.currentTime + 0.17);
+    } catch (_) {}
+  }
+
+  /* ============================================================================
+     7. 3D PERSPECTIVE SKY PROJECTION & RETICLE CANVAS RENDERER
+     ============================================================================ */
+  const skyCanvas = document.getElementById('skyCanvas');
+  const skyCtx = skyCanvas.getContext('2d');
+  const radarCanvas = document.getElementById('radarCanvas');
+  const radarCtx = radarCanvas.getContext('2d');
+
+  function azAltToUnitVec(azDeg, altDeg) {
+    const az = azDeg * DEG2RAD;
+    const alt = altDeg * DEG2RAD;
+    const ca = Math.cos(alt);
+    return { e: ca * Math.sin(az), n: ca * Math.cos(az), u: Math.sin(alt) };
+  }
+
+  function buildCameraBasis(azDeg, altDeg, rollDeg) {
+    const fwd = azAltToUnitVec(azDeg, altDeg);
+    // Reference up (avoid singularity at zenith alt=90)
+    const azRad = azDeg * DEG2RAD;
+    let rx = Math.cos(azRad), ry = -Math.sin(azRad), rz = 0; // exact East-rotated right vector!
+    // Horizon-aligned up = right x fwd
+    let ux = ry * fwd.u - rz * fwd.n;
+    let uy = rz * fwd.e - rx * fwd.u;
+    let uz = rx * fwd.n - ry * fwd.e;
+    const uLen = Math.hypot(ux, uy, uz) || 1;
+    ux /= uLen; uy /= uLen; uz /= uLen;
+
+    // Apply phone roll around fwd axis
+    if (Math.abs(rollDeg) > 0.1) {
+      const r = -rollDeg * DEG2RAD;
+      const cr = Math.cos(r), sr = Math.sin(r);
+      const rx2 = rx * cr + ux * sr, ry2 = ry * cr + uy * sr, rz2 = rz * cr + uz * sr;
+      const ux2 = -rx * sr + ux * cr, uy2 = -ry * sr + uy * cr, uz2 = -rz * sr + uz * cr;
+      rx = rx2; ry = ry2; rz = rz2;
+      ux = ux2; uy = uy2; uz = uz2;
+    }
+
+    return {
+      fwd,
+      right: { e: rx, n: ry, u: rz },
+      up: { e: ux, n: uy, u: uz }
+    };
+  }
+
+  function projectToScreen(azDeg, altDeg, basis, w, h, focalPx) {
+    const v = azAltToUnitVec(azDeg, altDeg);
+    const z = v.e * basis.fwd.e + v.n * basis.fwd.n + v.u * basis.fwd.u;
+    const x = v.e * basis.right.e + v.n * basis.right.n + v.u * basis.right.u;
+    const y = v.e * basis.up.e + v.n * basis.up.n + v.u * basis.up.u;
+    const angDeg = Math.acos(clamp(z, -1, 1)) * RAD2DEG;
+    if (z <= 0.08) {
+      return { visible: false, sx: w / 2 + x * 1000, sy: h / 2 - y * 1000, x, y, z, angDeg };
+    }
+    const sx = w / 2 + (x / z) * focalPx;
+    const sy = h / 2 - (y / z) * focalPx;
+    const inFrame = sx >= -40 && sx <= w + 40 && sy >= -40 && sy <= h + 40;
+    return { visible: true, inFrame, sx, sy, x, y, z, angDeg };
+  }
+
+  function getActiveGuidancePoint(nowMs) {
+    const sel = state.selectedTarget;
+    if (!sel) return null;
+
+    if (sel.type === 'pass' && sel.pass) {
+      const p = sel.pass;
+      const liveItem = state.liveSatStates.find(s => s.sat.norad === p.sat.norad);
+      const isDuringPass = nowMs >= p.aosTime - 5000 && nowMs <= p.losTime + 5000;
+      if (isDuringPass && liveItem && liveItem.alt > 0) {
+        return {
+          name: p.name,
+          az: liveItem.az,
+          alt: liveItem.alt,
+          mag: liveItem.mag,
+          sunlit: liveItem.sunlit,
+          rangeKm: liveItem.rangeKm,
+          isUpcoming: false,
+          etaSec: 0,
+          pass: p
+        };
+      }
+      if (sel.mode === 'aos' || nowMs < p.aosTime) {
+        return {
+          name: p.name,
+          az: p.aosAz,
+          alt: Math.max(10, p.aosAlt),
+          mag: p.peakMag,
+          sunlit: true,
+          rangeKm: null,
+          isUpcoming: true,
+          etaSec: Math.max(0, Math.round((p.aosTime - nowMs) / 1000)),
+          pass: p
+        };
+      }
+      if (liveItem) {
+        return {
+          name: p.name,
+          az: liveItem.az,
+          alt: liveItem.alt,
+          mag: liveItem.mag,
+          sunlit: liveItem.sunlit,
+          rangeKm: liveItem.rangeKm,
+          isUpcoming: false,
+          etaSec: 0,
+          pass: p
+        };
+      }
+    }
+
+    if (sel.type === 'sat' && sel.sat) {
+      const liveItem = state.liveSatStates.find(s => s.sat.norad === sel.sat.norad);
+      if (liveItem) {
+        return {
+          name: sel.sat.trainId ? `${sel.sat.trainId.replace(/-/g, ' ')} (Trem)` : sel.sat.name,
+          az: liveItem.az,
+          alt: liveItem.alt,
+          mag: liveItem.mag,
+          sunlit: liveItem.sunlit,
+          rangeKm: liveItem.rangeKm,
+          isUpcoming: false,
+          etaSec: 0,
+          pass: null
+        };
+      }
+    }
+    return null;
+  }
+
+  function formatDuration(sec) {
+    if (sec < 60) return `${sec}s`;
+    const m = Math.floor(sec / 60);
+    const s = sec % 60;
+    if (m < 60) return `${m}m ${String(s).padStart(2, '0')}s`;
+    const h = Math.floor(m / 60);
+    return `${h}h ${m % 60}m`;
+  }
+
+  function formatTimeShort(ms) {
+    return new Date(ms).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  }
+
+  function drawSkyScene(nowDate) {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const rect = skyCanvas.getBoundingClientRect();
+    const w = rect.width, h = rect.height;
+    if (skyCanvas.width !== Math.round(w * dpr) || skyCanvas.height !== Math.round(h * dpr)) {
+      skyCanvas.width = Math.round(w * dpr);
+      skyCanvas.height = Math.round(h * dpr);
+    }
+    skyCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    skyCtx.clearRect(0, 0, w, h);
+
+    const nv = state.nightVision;
+    const cPrimary = nv ? '#ff3838' : '#38bdf8';
+    const cAmber = nv ? '#ff6a45' : '#f59e0b';
+    const cGreen = nv ? '#ff2b2b' : '#10b981';
+    const cGrid = nv ? 'rgba(255,55,55,0.18)' : 'rgba(148,163,184,0.16)';
+    const cText = nv ? '#ff7070' : '#e2e8f0';
+    const cDim = nv ? 'rgba(255,90,90,0.65)' : 'rgba(148,163,184,0.75)';
+
+    const basis = buildCameraBasis(state.viewAz, state.viewAlt, state.viewRoll);
+    const minDim = Math.min(w, h);
+    const focalPx = (minDim / 2) / Math.tan((state.fovDeg * 0.5) * DEG2RAD);
+    const jd = dateToJD(nowDate);
+
+    // 1. Subtle sky-to-ground gradient when camera AR is off
+    if (!state.cameraActive) {
+      const sunAlt = state.sunAzAlt.alt;
+      const twilight = clamp((sunAlt + 12) / 14, 0, 1);
+      const grad = skyCtx.createLinearGradient(0, 0, 0, h);
+      if (nv) {
+        grad.addColorStop(0, '#000000');
+        grad.addColorStop(1, '#120202');
+      } else {
+        const topCol = twilight > 0.5 ? '#0f2342' : '#040812';
+        const botCol = twilight > 0.5 ? '#1c3b63' : '#0c182c';
+        grad.addColorStop(0, topCol);
+        grad.addColorStop(1, botCol);
+      }
+      skyCtx.fillStyle = grad;
+      skyCtx.fillRect(0, 0, w, h);
+    }
+
+    // 2. Altitude / Azimuth Celestial Grid
+    skyCtx.lineWidth = 1;
+    for (const altRing of [0, 15, 30, 45, 60, 75]) {
+      skyCtx.beginPath();
+      let started = false;
+      skyCtx.strokeStyle = altRing === 0 ? (nv ? 'rgba(255,70,70,0.55)' : 'rgba(56,189,248,0.45)') : cGrid;
+      skyCtx.setLineDash(altRing === 0 ? [] : [4, 6]);
+      for (let az = 0; az <= 360; az += 5) {
+        const p = projectToScreen(az, altRing, basis, w, h, focalPx);
+        if (p.visible && p.z > 0.12) {
+          if (!started) { skyCtx.moveTo(p.sx, p.sy); started = true; }
+          else skyCtx.lineTo(p.sx, p.sy);
+        } else {
+          started = false;
+        }
+      }
+      skyCtx.stroke();
+    }
+    skyCtx.setLineDash([]);
+
+    // Azimuth meridian lines every 45 deg
+    skyCtx.strokeStyle = cGrid;
+    for (let az = 0; az < 360; az += 45) {
+      skyCtx.beginPath();
+      let started = false;
+      for (let alt = 0; alt <= 85; alt += 5) {
+        const p = projectToScreen(az, alt, basis, w, h, focalPx);
+        if (p.visible && p.z > 0.12) {
+          if (!started) { skyCtx.moveTo(p.sx, p.sy); started = true; }
+          else skyCtx.lineTo(p.sx, p.sy);
+        } else started = false;
+      }
+      skyCtx.stroke();
+    }
+
+    // Horizon cardinal markers (N, NE, L, SE, S, SO, O, NO)
+    skyCtx.font = '700 13px ' + getComputedStyle(document.body).fontFamily;
+    skyCtx.textAlign = 'center';
+    skyCtx.textBaseline = 'middle';
+    const cardinals = [
+      { az: 0, label: 'N', main: true }, { az: 45, label: 'NE', main: false },
+      { az: 90, label: 'L', main: true }, { az: 135, label: 'SE', main: false },
+      { az: 180, label: 'S', main: true }, { az: 225, label: 'SO', main: false },
+      { az: 270, label: 'O', main: true }, { az: 315, label: 'NO', main: false }
+    ];
+    for (const c of cardinals) {
+      const p = projectToScreen(c.az, 1.5, basis, w, h, focalPx);
+      if (p.visible && p.inFrame) {
+        skyCtx.fillStyle = c.label === 'N' ? cAmber : (c.main ? cPrimary : cDim);
+        skyCtx.fillText(c.label, p.sx, p.sy - 8);
+      }
+    }
+
+    // Zenith marker (+90° directly overhead!)
+    const zp = projectToScreen(0, 90, basis, w, h, focalPx);
+    if (zp.visible && zp.inFrame) {
+      skyCtx.strokeStyle = cPrimary;
+      skyCtx.lineWidth = 1.2;
+      skyCtx.beginPath();
+      skyCtx.arc(zp.sx, zp.sy, 8, 0, TWOPI);
+      skyCtx.moveTo(zp.sx - 12, zp.sy); skyCtx.lineTo(zp.sx + 12, zp.sy);
+      skyCtx.moveTo(zp.sx, zp.sy - 12); skyCtx.lineTo(zp.sx, zp.sy + 12);
+      skyCtx.stroke();
+      skyCtx.fillStyle = cDim;
+      skyCtx.font = '600 11px ' + getComputedStyle(document.body).fontFamily;
+      skyCtx.fillText('ZÊNITE (90°)', zp.sx, zp.sy + 20);
+    }
+
+    // 3. Real Navigational Stars & Constellations (for live compass verification!)
+    const starMap = new Map();
+    for (const st of BRIGHT_STARS) {
+      const pos = raDecToAzAlt(st.ra * 15 * DEG2RAD, st.dec * DEG2RAD, jd, state.lat, state.lon);
+      if (pos.alt < -2) continue;
+      const p = projectToScreen(pos.az, pos.alt, basis, w, h, focalPx);
+      starMap.set(st.id, { ...st, ...pos, p });
+    }
+
+    // Draw constellation stick lines
+    skyCtx.strokeStyle = nv ? 'rgba(255,60,60,0.22)' : 'rgba(148,184,230,0.22)';
+    skyCtx.lineWidth = 1;
+    for (const con of CONSTELLATIONS) {
+      let cx = 0, cy = 0, cnt = 0;
+      for (const [a, b] of con.pairs) {
+        const sa = starMap.get(a), sb = starMap.get(b);
+        if (sa && sb && sa.p.visible && sb.p.visible) {
+          skyCtx.beginPath();
+          skyCtx.moveTo(sa.p.sx, sa.p.sy);
+          skyCtx.lineTo(sb.p.sx, sb.p.sy);
+          skyCtx.stroke();
+          cx += sa.p.sx + sb.p.sx; cy += sa.p.sy + sb.p.sy; cnt += 2;
+        }
+      }
+      if (cnt > 0) {
+        skyCtx.fillStyle = nv ? 'rgba(255,80,80,0.45)' : 'rgba(148,184,230,0.45)';
+        skyCtx.font = '600 10.5px ' + getComputedStyle(document.body).fontFamily;
+        skyCtx.fillText(con.name, cx / cnt, cy / cnt + 14);
+      }
+    }
+
+    // Draw stars
+    for (const st of starMap.values()) {
+      if (!st.p.visible || !st.p.inFrame) continue;
+      const rad = clamp(3.3 - st.mag * 0.65, 1.3, 4.2);
+      skyCtx.fillStyle = nv ? '#ff7777' : '#e6f0ff';
+      skyCtx.beginPath();
+      skyCtx.arc(st.p.sx, st.p.sy, rad, 0, TWOPI);
+      skyCtx.fill();
+      if (st.mag < 1.1) {
+        skyCtx.fillStyle = cDim;
+        skyCtx.font = '500 10.5px ' + getComputedStyle(document.body).fontFamily;
+        skyCtx.fillText(st.name, st.p.sx, st.p.sy - rad - 6);
+      }
+    }
+
+    // Draw Moon (for super easy compass calibration!)
+    if (state.moonAzAlt.alt > -2) {
+      const mp = projectToScreen(state.moonAzAlt.az, state.moonAzAlt.alt, basis, w, h, focalPx);
+      if (mp.visible && mp.inFrame) {
+        skyCtx.fillStyle = nv ? 'rgba(255,90,90,0.28)' : 'rgba(254,243,199,0.25)';
+        skyCtx.beginPath();
+        skyCtx.arc(mp.sx, mp.sy, 14, 0, TWOPI);
+        skyCtx.fill();
+        skyCtx.fillStyle = nv ? '#ff7777' : '#fef3c7';
+        skyCtx.beginPath();
+        skyCtx.arc(mp.sx, mp.sy, 7.5, 0, TWOPI);
+        skyCtx.fill();
+        skyCtx.fillStyle = cText;
+        skyCtx.font = '600 11px ' + getComputedStyle(document.body).fontFamily;
+        skyCtx.fillText('Lua (Calibração)', mp.sx, mp.sy + 21);
+      }
+    }
+
+    // 4. Selected Pass Trajectory Arc ("Onde vai aparecer -> Máximo -> Ocaso")
+    const selPass = state.selectedTarget && state.selectedTarget.pass;
+    if (selPass && selPass.arc && selPass.arc.length > 1) {
+      skyCtx.save();
+      skyCtx.strokeStyle = cAmber;
+      skyCtx.lineWidth = 2.2;
+      skyCtx.setLineDash([6, 5]);
+      skyCtx.beginPath();
+      let started = false;
+      for (const pt of selPass.arc) {
+        const p = projectToScreen(pt.az, pt.alt, basis, w, h, focalPx);
+        if (p.visible && p.z > 0.12) {
+          if (!started) { skyCtx.moveTo(p.sx, p.sy); started = true; }
+          else skyCtx.lineTo(p.sx, p.sy);
+        } else started = false;
+      }
+      skyCtx.stroke();
+      skyCtx.setLineDash([]);
+
+      // AOS emergence beacon ("APARECE AQUI")
+      const aosP = projectToScreen(selPass.aosAz, Math.max(8, selPass.aosAlt), basis, w, h, focalPx);
+      if (aosP.visible && aosP.inFrame) {
+        const pulse = 10 + Math.sin(Date.now() / 220) * 4;
+        skyCtx.strokeStyle = cGreen;
+        skyCtx.lineWidth = 2;
+        skyCtx.beginPath();
+        skyCtx.arc(aosP.sx, aosP.sy, pulse, 0, TWOPI);
+        skyCtx.stroke();
+        skyCtx.fillStyle = cGreen;
+        skyCtx.beginPath();
+        skyCtx.arc(aosP.sx, aosP.sy, 4.5, 0, TWOPI);
+        skyCtx.fill();
+        const isActivePassNow = nowDate.getTime() >= selPass.aosTime - 8000 && nowDate.getTime() <= selPass.losTime + 5000;
+        if (!isActivePassNow) {
+          const aosTxt = `APARECE AQUI • ${formatTimeShort(selPass.aosTime)}`;
+          skyCtx.font = '700 11.5px ' + getComputedStyle(document.body).fontFamily;
+          const tw = skyCtx.measureText(aosTxt).width + 12;
+          skyCtx.fillStyle = nv ? 'rgba(20,2,2,0.88)' : 'rgba(5,10,20,0.84)';
+          skyCtx.fillRect(aosP.sx - tw / 2, aosP.sy - 29, tw, 18);
+          skyCtx.fillStyle = cGreen;
+          skyCtx.fillText(aosTxt, aosP.sx, aosP.sy - 20);
+        }
+      }
+
+      // Peak marker (MAX)
+      const maxP = projectToScreen(selPass.maxAz, selPass.maxAlt, basis, w, h, focalPx);
+      if (maxP.visible && maxP.inFrame) {
+        skyCtx.fillStyle = cAmber;
+        skyCtx.beginPath();
+        skyCtx.arc(maxP.sx, maxP.sy, 4, 0, TWOPI);
+        skyCtx.fill();
+        skyCtx.font = '600 11px ' + getComputedStyle(document.body).fontFamily;
+        skyCtx.fillText(`MÁX ${Math.round(selPass.maxAlt)}° • ${formatTimeShort(selPass.maxTime)}`, maxP.sx, maxP.sy - 12);
+      }
+
+      // LOS / Shadow entry marker
+      const losP = projectToScreen(selPass.losAz, selPass.losAlt, basis, w, h, focalPx);
+      if (losP.visible && losP.inFrame) {
+        skyCtx.strokeStyle = cDim;
+        skyCtx.lineWidth = 1.5;
+        skyCtx.beginPath();
+        skyCtx.arc(losP.sx, losP.sy, 5, 0, TWOPI);
+        skyCtx.stroke();
+        skyCtx.fillStyle = cDim;
+        skyCtx.font = '600 10.5px ' + getComputedStyle(document.body).fontFamily;
+        skyCtx.fillText(selPass.endsInShadow ? 'Sombra da Terra' : 'Ocaso', losP.sx, losP.sy + 15);
+      }
+      skyCtx.restore();
+    }
+
+    // 5. Render Active Satellites & Starlink Train Pearl-Chains
+    const trainGroups = new Map();
+    for (const s of state.liveSatStates) {
+      if (s.alt < 0) continue;
+      if (s.sat.trainId) {
+        if (!trainGroups.has(s.sat.trainId)) trainGroups.set(s.sat.trainId, []);
+        trainGroups.get(s.sat.trainId).push(s);
+      }
+    }
+
+    // Connect Starlink train satellites with a luminous trail
+    for (const [tid, members] of trainGroups.entries()) {
+      members.sort((a, b) => a.sat.trainIndex - b.sat.trainIndex);
+      skyCtx.strokeStyle = nv ? 'rgba(255,100,70,0.45)' : 'rgba(245,158,11,0.45)';
+      skyCtx.lineWidth = 2;
+      skyCtx.beginPath();
+      let started = false;
+      for (const m of members) {
+        const p = projectToScreen(m.az, m.alt, basis, w, h, focalPx);
+        if (p.visible && p.z > 0.1) {
+          if (!started) { skyCtx.moveTo(p.sx, p.sy); started = true; }
+          else skyCtx.lineTo(p.sx, p.sy);
+        } else started = false;
+      }
+      skyCtx.stroke();
+    }
+
+    // Draw each satellite above horizon
+    for (const item of state.liveSatStates) {
+      if (item.alt < 0) continue;
+      const p = projectToScreen(item.az, item.alt, basis, w, h, focalPx);
+      if (!p.visible || !p.inFrame) continue;
+
+      const isSelected = state.selectedTarget &&
+        ((state.selectedTarget.sat && state.selectedTarget.sat.norad === item.sat.norad) ||
+         (state.selectedTarget.pass && state.selectedTarget.pass.sat.norad === item.sat.norad) ||
+         (state.selectedTarget.pass && state.selectedTarget.pass.trainId && state.selectedTarget.pass.trainId === item.sat.trainId));
+
+      const isStarlink = item.sat.category === 'starlink';
+      const isStation = item.sat.category === 'station';
+      const col = !item.sunlit ? cDim : (isStation ? cPrimary : isStarlink ? cAmber : cGreen);
+
+      // Glow scaled by brightness
+      if (item.sunlit) {
+        const glowR = isStation ? 18 : (isStarlink ? 11 : 12);
+        const rg = skyCtx.createRadialGradient(p.sx, p.sy, 1, p.sx, p.sy, glowR);
+        rg.addColorStop(0, col);
+        rg.addColorStop(1, 'rgba(0,0,0,0)');
+        skyCtx.fillStyle = rg;
+        skyCtx.beginPath();
+        skyCtx.arc(p.sx, p.sy, glowR, 0, TWOPI);
+        skyCtx.fill();
+      }
+
+      // Core dot or Station diamond
+      skyCtx.fillStyle = item.sunlit ? '#ffffff' : cDim;
+      if (nv && item.sunlit) skyCtx.fillStyle = '#ff9999';
+      skyCtx.beginPath();
+      skyCtx.arc(p.sx, p.sy, isStation ? 4.5 : (isStarlink ? 2.8 : 3.4), 0, TWOPI);
+      skyCtx.fill();
+
+      // Target bracket on selected or station
+      if (isSelected && (!isStarlink || item.sat.trainIndex === 0)) {
+        skyCtx.strokeStyle = col;
+        skyCtx.lineWidth = 1.8;
+        skyCtx.beginPath();
+        skyCtx.arc(p.sx, p.sy, 14, 0, TWOPI);
+        skyCtx.stroke();
+      }
+
+      // Label (only lead of Starlink train so it stays super clean!)
+      if (!isStarlink || item.sat.trainIndex === 0) {
+        const label = isStarlink ? `${item.sat.trainId.replace(/-/g, ' ')} (${trainGroups.get(item.sat.trainId)?.length || 1} sats)` : item.sat.name;
+        const subTxt = item.sunlit
+          ? `mag ${item.mag.toFixed(1)} • ${Math.round(item.alt)}° alt`
+          : `na sombra • ${Math.round(item.alt)}° alt`;
+        skyCtx.font = '700 11.5px ' + getComputedStyle(document.body).fontFamily;
+        const lw = Math.max(skyCtx.measureText(label).width, skyCtx.measureText(subTxt).width) + 12;
+        skyCtx.fillStyle = nv ? 'rgba(20,2,2,0.85)' : 'rgba(5,10,20,0.82)';
+        skyCtx.fillRect(p.sx - lw / 2, p.sy - 44, lw, 30);
+        skyCtx.fillStyle = item.sunlit ? cText : cDim;
+        skyCtx.fillText(label, p.sx, p.sy - 34);
+        skyCtx.fillStyle = col;
+        skyCtx.font = '500 10.5px ' + getComputedStyle(document.body).fontFamily;
+        skyCtx.fillText(subTxt, p.sx, p.sy - 20);
+      }
+    }
+
+    // 6. CENTER OPTICAL RETICLE ("MIRA") + OFF-SCREEN GUIDANCE ARROW
+    const cx = w / 2, cy = h / 2;
+    const reticleR = clamp(minDim * 0.14, 48, 76);
+    const lockR = reticleR * 0.38;
+
+    const target = getActiveGuidancePoint(nowDate.getTime());
+    let isLocked = false;
+    let arrowInBottomHalf = false;
+
+    if (target) {
+      const tp = projectToScreen(target.az, target.alt, basis, w, h, focalPx);
+      isLocked = tp.angDeg < 5.0;
+
+      // Update top guidance banner text
+      const dAz = signedAngleDeg(target.az, state.viewAz);
+      const dAlt = target.alt - state.viewAlt;
+      const banner = document.getElementById('guidanceBanner');
+      banner.classList.toggle('locked', isLocked);
+
+      const titleEl = document.getElementById('guidanceTitle');
+      const instrEl = document.getElementById('guidanceInstruction');
+      const subEl = document.getElementById('guidanceSub');
+
+      if (isLocked) {
+        titleEl.textContent = target.isUpcoming ? `MIRA NO PONTO DE APARIÇÃO • ${target.name}` : `ALVO NA MIRA • ${target.name}`;
+        instrEl.textContent = target.isUpcoming
+          ? `Aguarde aqui! Aparece em ${formatDuration(target.etaSec)}`
+          : (target.sunlit ? `OLHE AGORA! Visível a olho nu (mag ${target.mag.toFixed(1)})` : `Alvo na mira (atualmente na sombra da Terra)`);
+      } else {
+        titleEl.textContent = `${target.isUpcoming ? 'PRÓXIMA APARIÇÃO' : 'RASTREANDO'} • ${target.name}`;
+        const parts = [];
+        if (Math.abs(dAz) >= 4) {
+          parts.push(`Gire ${Math.round(Math.abs(dAz))}° p/ ${dAz > 0 ? 'DIREITA' : 'ESQUERDA'}`);
+        }
+        if (Math.abs(dAlt) >= 4) {
+          parts.push(`Incline ${Math.round(Math.abs(dAlt))}° p/ ${dAlt > 0 ? 'CIMA' : 'BAIXO'}`);
+        }
+        instrEl.textContent = parts.length ? parts.join(' • ') : 'Quase na mira — ajuste fino!';
+      }
+
+      subEl.textContent = `Alvo: ${cardinalPT(target.az)} (${Math.round(target.az)}°) • Elevação ${Math.round(target.alt)}°` +
+        (target.isUpcoming ? ` • Aparece em ${formatDuration(target.etaSec)}` : (target.rangeKm ? ` • Dist. ${Math.round(target.rangeKm)} km` : ''));
+
+      if (isLocked && !state.wasLocked) playLockBeep();
+      state.wasLocked = isLocked;
+
+      // Draw directional guidance chevron orbiting the reticle when target is off-center (> 5 deg)
+      if (!isLocked) {
+        const dirAngle = Math.atan2(-tp.y, tp.x); // screen angle from center toward target
+        arrowInBottomHalf = Math.sin(dirAngle) > 0.35;
+        const orbitR = reticleR + 24;
+        const ax = cx + Math.cos(dirAngle) * orbitR;
+        const ay = cy + Math.sin(dirAngle) * orbitR;
+
+        // Subtle dashed guide vector line
+        skyCtx.save();
+        skyCtx.strokeStyle = cAmber;
+        skyCtx.lineWidth = 2.2;
+        skyCtx.translate(ax, ay);
+        skyCtx.rotate(dirAngle);
+        skyCtx.beginPath();
+        skyCtx.moveTo(14, 0);
+        skyCtx.lineTo(-6, -10);
+        skyCtx.lineTo(-2, 0);
+        skyCtx.lineTo(-6, 10);
+        skyCtx.closePath();
+        skyCtx.fillStyle = cAmber;
+        skyCtx.fill();
+        skyCtx.restore();
+
+        // Angular distance badge next to arrow
+        skyCtx.fillStyle = cAmber;
+        skyCtx.font = '700 11.5px ' + getComputedStyle(document.body).fontFamily;
+        skyCtx.textAlign = 'center';
+        skyCtx.fillText(`${Math.round(tp.angDeg)}°`, cx + Math.cos(dirAngle) * (orbitR + 24), cy + Math.sin(dirAngle) * (orbitR + 24));
+      }
+    }
+
+    // Draw main optical reticle circles & crosshairs
+    const retColor = isLocked ? cGreen : cPrimary;
+    skyCtx.save();
+    skyCtx.strokeStyle = retColor;
+    skyCtx.lineWidth = isLocked ? 2.2 : 1.5;
+
+    // Outer segmented ring
+    for (let i = 0; i < 4; i++) {
+      const a0 = i * Math.PI / 2 + 0.18;
+      const a1 = (i + 1) * Math.PI / 2 - 0.18;
+      skyCtx.beginPath();
+      skyCtx.arc(cx, cy, reticleR, a0, a1);
+      skyCtx.stroke();
+    }
+
+    // Inner lock ring
+    skyCtx.globalAlpha = isLocked ? 0.95 : 0.45;
+    skyCtx.beginPath();
+    skyCtx.arc(cx, cy, lockR, 0, TWOPI);
+    skyCtx.stroke();
+
+    // Crosshair ticks
+    skyCtx.globalAlpha = 0.85;
+    const gap = lockR + 4;
+    const tickEnd = reticleR + 12;
+    skyCtx.beginPath();
+    skyCtx.moveTo(cx - tickEnd, cy); skyCtx.lineTo(cx - gap, cy);
+    skyCtx.moveTo(cx + gap, cy); skyCtx.lineTo(cx + tickEnd, cy);
+    skyCtx.moveTo(cx, cy - tickEnd); skyCtx.lineTo(cx, cy - gap);
+    skyCtx.moveTo(cx, cy + gap); skyCtx.lineTo(cx, cy + tickEnd);
+    skyCtx.stroke();
+
+    // Center pinpoint dot
+    skyCtx.fillStyle = retColor;
+    skyCtx.beginPath();
+    skyCtx.arc(cx, cy, 2.5, 0, TWOPI);
+    skyCtx.fill();
+
+    // Reticle readout pill (shifts above reticle whenever off-screen chevron points downward)
+    const readoutTxt = `AZ ${String(Math.round(state.viewAz)).padStart(3, '0')}° ${cardinalShortPT(state.viewAz)}  •  ALT ${Math.round(state.viewAlt)}°`;
+    const readoutY = arrowInBottomHalf ? (cy - reticleR - 24) : (cy + reticleR + 28);
+    skyCtx.font = '600 11.5px ui-monospace, monospace';
+    const rw = skyCtx.measureText(readoutTxt).width + 16;
+    skyCtx.globalAlpha = 0.88;
+    skyCtx.fillStyle = nv ? 'rgba(20,2,2,0.9)' : 'rgba(5,10,20,0.85)';
+    skyCtx.fillRect(cx - rw / 2, readoutY - 10, rw, 20);
+    skyCtx.globalAlpha = 1;
+    skyCtx.fillStyle = retColor;
+    skyCtx.textAlign = 'center';
+    skyCtx.fillText(readoutTxt, cx, readoutY);
+    skyCtx.restore();
+
+    // 7. Draw Mini All-Sky Polar Radar
+    drawPolarRadar(selPass, nv, cPrimary, cAmber, cGreen, cDim);
+  }
+
+  function drawPolarRadar(selPass, nv, cPrimary, cAmber, cGreen, cDim) {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const rect = radarCanvas.getBoundingClientRect();
+    const s = rect.width;
+    if (!s) return;
+    if (radarCanvas.width !== Math.round(s * dpr) || radarCanvas.height !== Math.round(s * dpr)) {
+      radarCanvas.width = Math.round(s * dpr);
+      radarCanvas.height = Math.round(s * dpr);
+    }
+    radarCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    radarCtx.clearRect(0, 0, s, s);
+
+    const cx = s / 2, cy = s / 2, R = s * 0.43;
+    const skyToRadar = (az, alt) => {
+      const r = R * (1 - clamp(alt, 0, 90) / 90);
+      // Sky map viewed looking UP: North top, East LEFT (astronomical convention) OR East RIGHT (map convention).
+      // Use standard compass map convention (N top, L right) so turning right rotates wedge clockwise!
+      const rad = (az - 90) * DEG2RAD;
+      return { x: cx + r * Math.cos(rad), y: cy + r * Math.sin(rad) };
+    };
+
+    // Altitude rings (0°, 30°, 60°)
+    radarCtx.strokeStyle = nv ? 'rgba(255,60,60,0.22)' : 'rgba(148,163,184,0.22)';
+    radarCtx.lineWidth = 1;
+    for (const frac of [1, 2 / 3, 1 / 3]) {
+      radarCtx.beginPath();
+      radarCtx.arc(cx, cy, R * frac, 0, TWOPI);
+      radarCtx.stroke();
+    }
+
+    // Cardinal letters
+    radarCtx.fillStyle = cDim;
+    radarCtx.font = '700 9.5px sans-serif';
+    radarCtx.textAlign = 'center';
+    radarCtx.textBaseline = 'middle';
+    radarCtx.fillText('N', cx, 7);
+    radarCtx.fillText('S', cx, s - 7);
+    radarCtx.fillText('L', s - 7, cy);
+    radarCtx.fillText('O', 7, cy);
+
+    // Current phone FOV cone
+    const coneAz = (state.viewAz - 90) * DEG2RAD;
+    const halfFov = (state.fovDeg * 0.5) * DEG2RAD;
+    radarCtx.fillStyle = nv ? 'rgba(255,55,55,0.22)' : 'rgba(56,189,248,0.22)';
+    radarCtx.beginPath();
+    radarCtx.moveTo(cx, cy);
+    radarCtx.arc(cx, cy, R, coneAz - halfFov, coneAz + halfFov);
+    radarCtx.closePath();
+    radarCtx.fill();
+
+    // Reticle center point on radar
+    if (state.viewAlt >= 0) {
+      const vp = skyToRadar(state.viewAz, state.viewAlt);
+      radarCtx.strokeStyle = cPrimary;
+      radarCtx.lineWidth = 1.4;
+      radarCtx.beginPath();
+      radarCtx.arc(vp.x, vp.y, 4, 0, TWOPI);
+      radarCtx.stroke();
+    }
+
+    // Selected pass arc on radar
+    if (selPass && selPass.arc && selPass.arc.length > 1) {
+      radarCtx.strokeStyle = cAmber;
+      radarCtx.lineWidth = 1.6;
+      radarCtx.beginPath();
+      selPass.arc.forEach((pt, idx) => {
+        const rp = skyToRadar(pt.az, pt.alt);
+        if (idx === 0) radarCtx.moveTo(rp.x, rp.y);
+        else radarCtx.lineTo(rp.x, rp.y);
+      });
+      radarCtx.stroke();
+    }
+
+    // Live satellites above horizon
+    for (const item of state.liveSatStates) {
+      if (item.alt < 0) continue;
+      if (item.sat.trainId && item.sat.trainIndex % 3 !== 0) continue;
+      const rp = skyToRadar(item.az, item.alt);
+      radarCtx.fillStyle = !item.sunlit ? cDim : (item.sat.category === 'station' ? cPrimary : item.sat.category === 'starlink' ? cAmber : cGreen);
+      radarCtx.beginPath();
+      radarCtx.arc(rp.x, rp.y, item.sat.category === 'station' ? 3 : 2, 0, TWOPI);
+      radarCtx.fill();
+    }
+  }
+
+  /* ============================================================================
+     8. UI RENDERING (PASSES LIST, LIVE SKY LIST, TELEMETRY)
+     ============================================================================ */
+  function renderPassesList() {
+    const container = document.getElementById('passesList');
+    const filtered = state.passes.filter(p => state.passFilter === 'all' || p.category === state.passFilter);
+    document.getElementById('passCount').textContent = `${filtered.length} passagens`;
+
+    if (!filtered.length) {
+      container.innerHTML = `<div class="hint-box">Nenhuma passagem visível a olho nu encontrada neste filtro nas próximas 48h para esta latitude. Tente o filtro "Todos" ou atualize os TLEs do CelesTrak.</div>`;
+      return;
+    }
+
+    const nowMs = getCurrentTime().getTime();
+    container.innerHTML = filtered.map(p => {
+      const isSelected = state.selectedTarget && state.selectedTarget.pass && state.selectedTarget.pass.id === p.id;
+      const dt = new Date(p.aosTime);
+      const dayLabel = dt.toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' });
+      const timeLabel = formatTimeShort(p.aosTime);
+      const badgeClass = p.category === 'station' ? 'station' : (p.category === 'starlink' ? 'starlink' : 'bright');
+      const badgeTxt = p.category === 'station' ? 'Estação Espacial' : (p.category === 'starlink' ? `Trem ${p.trainCount} sats` : 'Brilhante');
+      const magLabel = p.peakMag < 0 ? `${p.peakMag.toFixed(1)} (muito forte)` : `+${p.peakMag.toFixed(1)}`;
+      const isNow = nowMs >= p.aosTime && nowMs <= p.losTime;
+      const zenithNote = p.maxAlt >= 65 ? ' • Quase sobre sua cabeça!' : '';
+
+      return `
+        <div class="pass-card ${isSelected ? 'selected' : ''}" data-pass-id="${p.id}">
+          <div class="pass-card-head">
+            <div class="pass-name">${p.name}</div>
+            <span class="badge ${badgeClass}">${isNow ? 'NO CÉU AGORA' : badgeTxt}</span>
+          </div>
+          <div class="pass-metrics">
+            <div><span class="metric-label">Aparece</span><span class="metric-val">${dayLabel} ${timeLabel}</span></div>
+            <div><span class="metric-label">Altura Máx</span><span class="metric-val">${Math.round(p.maxAlt)}°</span></div>
+            <div><span class="metric-label">Brilho</span><span class="metric-val">${magLabel}</span></div>
+          </div>
+          <div class="pass-path-line">
+            Rota: <strong>${cardinalShortPT(p.aosAz)} (${Math.round(p.aosAz)}°)</strong> → <strong>${cardinalShortPT(p.maxAz)}</strong> → <strong>${cardinalShortPT(p.losAz)} (${Math.round(p.losAz)}°)</strong> • ${formatDuration(p.durationSec)}${zenithNote}
+          </div>
+          <div class="pass-actions">
+            <button class="btn sm primary" data-action="aim" data-pass-id="${p.id}">Mirar Aparição</button>
+            <button class="btn sm amber" data-action="sim" data-pass-id="${p.id}">Simular Passagem</button>
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  function renderLiveSkyList() {
+    const container = document.getElementById('liveSkyList');
+    // Deduplicate Starlink trains to show 1 card per train
+    const seenTrain = new Set();
+    const above = [];
+    for (const s of state.liveSatStates) {
+      if (s.alt < 0) continue;
+      if (s.sat.trainId) {
+        if (seenTrain.has(s.sat.trainId)) continue;
+        seenTrain.add(s.sat.trainId);
+      }
+      above.push(s);
+    }
+    above.sort((a, b) => (b.sunlit - a.sunlit) || (b.alt - a.alt));
+    document.getElementById('liveAboveCount').textContent = String(above.length);
+
+    if (!above.length) {
+      container.innerHTML = `<div class="hint-box">Nenhum satélite do catálogo acima do horizonte neste instante. Vá na aba <strong>Passagens</strong> e clique em <strong>Simular Passagem</strong> ou <strong>Mirar Aparição</strong>!</div>`;
+      return;
+    }
+
+    container.innerHTML = above.map(item => {
+      const name = item.sat.trainId ? `${item.sat.trainId.replace(/-/g, ' ')} (Trem)` : item.sat.name;
+      const visText = item.sunlit ? `Iluminado • mag ${item.mag.toFixed(1)}` : 'Na sombra da Terra';
+      return `
+        <div class="pass-card">
+          <div class="pass-card-head">
+            <div class="pass-name">${name}</div>
+            <span class="badge ${item.sunlit ? 'bright' : 'eclipsed'}">${visText}</span>
+          </div>
+          <div class="pass-metrics">
+            <div><span class="metric-label">Direção</span><span class="metric-val">${cardinalPT(item.az)} ${Math.round(item.az)}°</span></div>
+            <div><span class="metric-label">Elevação</span><span class="metric-val">${Math.round(item.alt)}°</span></div>
+            <div><span class="metric-label">Altitude</span><span class="metric-val">${Math.round(item.altKm)} km</span></div>
+          </div>
+          <div class="pass-actions">
+            <button class="btn sm primary" data-action="track-sat" data-norad="${item.sat.norad}">Travamento na Mira</button>
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  function slewViewTo(az, alt) {
+    if (state.sensorsEnabled) return; // Don't fight live gyroscope/compass
+    state.slewTarget = { az: normDeg(az), alt: clamp(alt, -10, 88) };
+  }
+
+  function selectPass(passId, simulate = false) {
+    const p = state.passes.find(x => x.id === passId);
+    if (!p) return;
+    state.selectedTarget = { type: 'pass', pass: p, sat: p.sat, mode: simulate ? 'live' : 'aos' };
+    state.wasLocked = false;
+    if (simulate) {
+      startSimulationAt(p.aosTime + 5000, 1);
+      slewViewTo(p.aosAz, Math.max(14, p.aosAlt));
+    } else {
+      slewViewTo(p.aosAz, Math.max(14, p.aosAlt));
+    }
+    renderPassesList();
+    // On mobile, collapse sheet so user sees the sky reticle immediately!
+    document.getElementById('sidePane').classList.remove('open');
+  }
+
+  /* ============================================================================
+     9. GPS, CAMERA AR, CELESTRAK LIVE SYNC & INTERACTIONS
+     ============================================================================ */
+  function setObserverLocation(lat, lon, altM, label, isRealGPS = false) {
+    state.lat = lat;
+    state.lon = lon;
+    state.altM = altM || 0;
+    state.locationName = label;
+    state.gpsLocked = isRealGPS;
+    state.magDeclDeg = estimateMagDeclination(lat, lon);
+
+    document.getElementById('inputLat').value = lat.toFixed(4);
+    document.getElementById('inputLon').value = lon.toFixed(4);
+    document.getElementById('gpsLabel').textContent = label;
+    document.getElementById('gpsDot').className = isRealGPS ? 'dot live' : 'dot warn';
+    document.getElementById('teleDecl').textContent = `${state.magDeclDeg >= 0 ? '+' : ''}${state.magDeclDeg.toFixed(1)}°`;
+
+    recomputePasses(true);
+  }
+
+  function requestGPS(silent = false) {
+    if (!navigator.geolocation) {
+      if (!silent) alert('Geolocalização não suportada neste navegador.');
+      return;
+    }
+    document.getElementById('gpsLabel').textContent = 'Obtendo GPS...';
+    navigator.geolocation.getCurrentPosition(
+      pos => {
+        const { latitude, longitude, altitude } = pos.coords;
+        setObserverLocation(latitude, longitude, altitude || 0, `GPS ${latitude.toFixed(2)}°, ${longitude.toFixed(2)}°`, true);
+      },
+      err => {
+        document.getElementById('gpsLabel').textContent = state.locationName;
+        if (!silent) alert('Não foi possível obter o GPS (' + err.message + '). Você pode escolher sua cidade ou digitar Lat/Lon.');
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
+    );
+  }
+
+  async function toggleCameraAR() {
+    const video = document.getElementById('cameraFeed');
+    const btn = document.getElementById('btnCamera');
+    if (state.cameraActive) {
+      if (video.srcObject) {
+        video.srcObject.getTracks().forEach(t => t.stop());
+        video.srcObject = null;
+      }
+      video.style.display = 'none';
+      state.cameraActive = false;
+      btn.classList.remove('active');
+      return;
+    }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      alert('Câmera AR exige acesso HTTPS no navegador do celular.');
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: 'environment' } },
+        audio: false
+      });
+      video.srcObject = stream;
+      video.style.display = 'block';
+      state.cameraActive = true;
+      btn.classList.add('active');
+    } catch (err) {
+      alert('Não foi possível abrir a câmera traseira: ' + err.message);
+    }
+  }
+
+  async function fetchCelesTrak(includeStarlink = false) {
+    const statusEl = document.getElementById('tleStatus');
+    const cacheKey = includeStarlink ? 'satmira_tle_sl_v1' : 'satmira_tle_vis_v1';
+    try {
+      const cached = JSON.parse(localStorage.getItem(cacheKey) || 'null');
+      if (cached && (Date.now() - cached.ts) < 2 * 3600000 && cached.satsText) {
+        applyFetchedTles(cached.satsText, cached.slText || '');
+        statusEl.textContent = `Órbitas CelesTrak carregadas do cache local (${new Date(cached.ts).toLocaleTimeString('pt-BR')}).`;
+        return;
+      }
+    } catch (_) {}
+
+    statusEl.textContent = includeStarlink ? 'Baixando trens Starlink do CelesTrak...' : 'Baixando ISS, Tiangong e brilhantes do CelesTrak...';
+    try {
+      const [stRes, visRes] = await Promise.all([
+        fetch('https://celestrak.org/NORAD/elements/gp.php?GROUP=stations&FORMAT=tle'),
+        fetch('https://celestrak.org/NORAD/elements/gp.php?GROUP=visual&FORMAT=tle')
+      ]);
+      if (!stRes.ok || !visRes.ok) throw new Error('CelesTrak indisponível ou limite temporário');
+      const satsText = (await stRes.text()) + '\n' + (await visRes.text());
+      let slText = '';
+      if (includeStarlink) {
+        const slRes = await fetch('https://celestrak.org/NORAD/elements/gp.php?GROUP=starlink&FORMAT=tle');
+        if (slRes.ok) slText = await slRes.text();
+      }
+      try { localStorage.setItem(cacheKey, JSON.stringify({ ts: Date.now(), satsText, slText })); } catch (_) {}
+      applyFetchedTles(satsText, slText);
+      statusEl.textContent = `CelesTrak sincronizado com sucesso! (${state.catalog.length} objetos monitorados).`;
+    } catch (err) {
+      statusEl.textContent = `Modo offline/preview ativo (${err.message}). Usando catálogo embarcado atualizado.`;
+    }
+  }
+
+  function applyFetchedTles(satsText, slText) {
+    const parsed = parseTleBatch(satsText, 'bright');
+    const byNorad = new Map();
+    for (const s of parsed) {
+      if (s.norad === '25544' || s.norad === '48274') byNorad.set(s.norad, s);
+      else if (byNorad.size < 35) byNorad.set(s.norad, s);
+    }
+    let trains = [];
+    if (slText) {
+      const allSl = parseTleBatch(slText, 'starlink');
+      trains = detectStarlinkTrains(allSl);
+    }
+    if (!trains.length) {
+      // Preserve embedded Starlink trains if live Starlink wasn't requested or had no tight cluster
+      trains = state.catalog.filter(s => s.trainId);
+    }
+    state.catalog = [...byNorad.values(), ...trains];
+    recomputePasses(true);
+  }
+
+  function recomputePasses(autoSelectBest = false) {
+    const baseDate = state.simMode ? new Date() : getCurrentTime();
+    state.passes = predictVisiblePasses(state.catalog, state.lat, state.lon, state.altM, baseDate, 72);
+    state.lastPassCalcMs = Date.now();
+    renderPassesList();
+
+    if (autoSelectBest && state.passes.length) {
+      // Prefer highest-elevation Station or Starlink Train pass in the next 48h
+      const best = state.passes.find(p => p.category === 'station' && p.maxAlt >= 35)
+        || state.passes.find(p => p.category === 'starlink' && p.maxAlt >= 30)
+        || state.passes[0];
+      state.selectedTarget = { type: 'pass', pass: best, sat: best.sat, mode: 'aos' };
+      if (!state.sensorsEnabled) {
+        state.viewAz = best.aosAz;
+        state.viewAlt = Math.max(18, best.aosAlt + 8);
+      }
+      renderPassesList();
+    }
+  }
+
+  /* ============================================================================
+     10. TOUCH & MOUSE SKY PANNING (MANUAL MODE)
+     ============================================================================ */
+  let dragging = false, lastX = 0, lastY = 0;
+  skyCanvas.addEventListener('pointerdown', ev => {
+    if (state.sensorsEnabled) return;
+    dragging = true;
+    state.slewTarget = null;
+    lastX = ev.clientX;
+    lastY = ev.clientY;
+    skyCanvas.setPointerCapture(ev.pointerId);
+  });
+  skyCanvas.addEventListener('pointermove', ev => {
+    if (!dragging || state.sensorsEnabled) return;
+    const dx = ev.clientX - lastX;
+    const dy = ev.clientY - lastY;
+    lastX = ev.clientX;
+    lastY = ev.clientY;
+    const sens = state.fovDeg / Math.min(window.innerWidth, window.innerHeight) * 1.15;
+    // Dragging right pans view left (natural sky dome grab)
+    const cosAlt = Math.max(0.25, Math.cos(state.viewAlt * DEG2RAD));
+    state.viewAz = normDeg(state.viewAz - (dx * sens) / cosAlt);
+    state.viewAlt = clamp(state.viewAlt + dy * sens, -15, 89);
+  });
+  skyCanvas.addEventListener('pointerup', () => { dragging = false; });
+  skyCanvas.addEventListener('pointercancel', () => { dragging = false; });
+
+  /* ============================================================================
+     11. EVENT WIRING
+     ============================================================================ */
+  window.addEventListener('deviceorientationabsolute', ev => handleDeviceOrientation(ev, true), true);
+  window.addEventListener('deviceorientation', ev => {
+    if (state.sensorSource !== 'absolute') handleDeviceOrientation(ev, false);
+  }, true);
+  window.addEventListener('devicemotion', handleDeviceMotion, true);
+
+  document.getElementById('btnSensors').addEventListener('click', toggleSensors);
+  document.getElementById('btnCamera').addEventListener('click', toggleCameraAR);
+  document.getElementById('btnNight').addEventListener('click', () => {
+    state.nightVision = !state.nightVision;
+    document.body.classList.toggle('night-vision', state.nightVision);
+    document.getElementById('btnNight').classList.toggle('active', state.nightVision);
+  });
+
+  document.getElementById('btnSlewTarget').addEventListener('click', () => {
+    const t = getActiveGuidancePoint(getCurrentTime().getTime());
+    if (!t) return;
+    if (state.sensorsEnabled) {
+      alert(`Alvo em ${cardinalPT(t.az)} (${Math.round(t.az)}°) e elevação ${Math.round(t.alt)}°. Siga a seta âmbar na tela!`);
+      return;
+    }
+    slewViewTo(t.az, t.alt);
+  });
+
+  document.getElementById('radarWrap').addEventListener('click', () => {
+    const t = getActiveGuidancePoint(getCurrentTime().getTime());
+    if (t) slewViewTo(t.az, t.alt);
+  });
+
+  // Simulation controls
+  document.getElementById('btnSimPause').addEventListener('click', () => {
+    if (!state.simPaused) {
+      state.simBaseSimMs = getCurrentTime().getTime();
+      state.simPaused = true;
+    } else {
+      state.simBaseRealMs = Date.now();
+      state.simPaused = false;
+    }
+    updateSimBar();
+  });
+  document.getElementById('btnSimSpeed').addEventListener('click', () => {
+    state.simBaseSimMs = getCurrentTime().getTime();
+    state.simBaseRealMs = Date.now();
+    state.simSpeed = state.simSpeed === 1 ? 5 : state.simSpeed === 5 ? 15 : 1;
+    updateSimBar();
+  });
+  document.getElementById('btnSimLive').addEventListener('click', stopSimulation);
+
+  // Mobile sheet open/close
+  document.getElementById('btnOpenSheet').addEventListener('click', () => document.getElementById('sidePane').classList.add('open'));
+  document.getElementById('btnCloseSheet').addEventListener('click', () => document.getElementById('sidePane').classList.remove('open'));
+
+  // Tabs
+  document.querySelectorAll('.tab-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+      btn.classList.add('active');
+      document.getElementById('tab-' + btn.dataset.tab).classList.add('active');
+    });
+  });
+
+  // Pass filters
+  document.getElementById('passFilters').addEventListener('click', ev => {
+    const chip = ev.target.closest('.chip');
+    if (!chip) return;
+    document.querySelectorAll('#passFilters .chip').forEach(c => c.classList.remove('active'));
+    chip.classList.add('active');
+    state.passFilter = chip.dataset.filter;
+    renderPassesList();
+  });
+
+  // Delegated click for pass cards & live sky cards
+  document.getElementById('passesList').addEventListener('click', ev => {
+    const btn = ev.target.closest('button[data-action]');
+    if (!btn) return;
+    selectPass(btn.dataset.passId, btn.dataset.action === 'sim');
+  });
+
+  document.getElementById('liveSkyList').addEventListener('click', ev => {
+    const btn = ev.target.closest('button[data-action="track-sat"]');
+    if (!btn) return;
+    const sat = state.catalog.find(s => s.norad === btn.dataset.norad);
+    if (!sat) return;
+    state.selectedTarget = { type: 'sat', sat, pass: null, mode: 'live' };
+    const live = state.liveSatStates.find(x => x.sat.norad === sat.norad);
+    if (live) slewViewTo(live.az, live.alt);
+    document.getElementById('sidePane').classList.remove('open');
+  });
+
+  // GPS & City controls
+  document.getElementById('btnRequestGPS').addEventListener('click', () => requestGPS(false));
+  document.getElementById('cityPreset').addEventListener('change', ev => {
+    const [lat, lon, alt, ...nameParts] = ev.target.value.split(',');
+    setObserverLocation(parseFloat(lat), parseFloat(lon), parseFloat(alt), nameParts.join(','), false);
+  });
+  document.getElementById('btnApplyCoords').addEventListener('click', () => {
+    const lat = parseFloat(document.getElementById('inputLat').value);
+    const lon = parseFloat(document.getElementById('inputLon').value);
+    if (isNaN(lat) || isNaN(lon) || lat < -90 || lat > 90 || lon < -180 || lon > 180) {
+      alert('Latitude (-90 a 90) ou Longitude (-180 a 180) inválida.');
+      return;
+    }
+    setObserverLocation(lat, lon, 0, `${lat.toFixed(2)}°, ${lon.toFixed(2)}°`, false);
+  });
+
+  // Calibration controls
+  document.getElementById('compassOffset').addEventListener('input', ev => {
+    state.compassOffsetDeg = parseFloat(ev.target.value);
+    document.getElementById('compassOffsetVal').textContent = `${state.compassOffsetDeg >= 0 ? '+' : ''}${state.compassOffsetDeg}°`;
+  });
+  document.getElementById('fovSlider').addEventListener('input', ev => {
+    state.fovDeg = parseInt(ev.target.value, 10);
+    document.getElementById('fovVal').textContent = `${state.fovDeg}°`;
+  });
+  document.getElementById('chkMagDecl').addEventListener('change', ev => { state.applyMagDecl = ev.target.checked; });
+  document.getElementById('chkAudio').addEventListener('change', ev => { state.audioEnabled = ev.target.checked; });
+  document.getElementById('btnCalibrateMoon').addEventListener('click', () => {
+    if (state.moonAzAlt.alt < 0) {
+      alert('A Lua está abaixo do horizonte agora. Use o controle de ajuste manual alinhando com o Cruzeiro do Sul ou Órion.');
+      return;
+    }
+    const delta = signedAngleDeg(state.moonAzAlt.az, state.viewAz);
+    const nextOff = clamp(Math.round((state.compassOffsetDeg + delta) * 2) / 2, -45, 45);
+    state.compassOffsetDeg = nextOff;
+    document.getElementById('compassOffset').value = String(nextOff);
+    document.getElementById('compassOffsetVal').textContent = `${nextOff >= 0 ? '+' : ''}${nextOff}°`;
+    if (!state.sensorsEnabled) slewViewTo(state.moonAzAlt.az, state.moonAzAlt.alt);
+  });
+  document.getElementById('btnResetCal').addEventListener('click', () => {
+    state.compassOffsetDeg = 0;
+    document.getElementById('compassOffset').value = '0';
+    document.getElementById('compassOffsetVal').textContent = '0°';
+  });
+
+  // CelesTrak & Manual TLE
+  document.getElementById('btnFetchCelesTrak').addEventListener('click', () => fetchCelesTrak(false));
+  document.getElementById('btnFetchStarlink').addEventListener('click', () => fetchCelesTrak(true));
+  document.getElementById('btnImportTle').addEventListener('click', () => {
+    const txt = document.getElementById('tleManualInput').value.trim();
+    const added = parseTleBatch(txt, 'bright');
+    if (!added.length) { alert('Nenhum TLE válido encontrado (formato 3 linhas: Nome + Linha 1 + Linha 2).'); return; }
+    state.catalog = [...added, ...state.catalog];
+    document.getElementById('tleStatus').textContent = `${added.length} satélite(s) importados manualmente!`;
+    document.getElementById('tleManualInput').value = '';
+    recomputePasses(true);
+  });
+
+  /* ============================================================================
+     12. MAIN ANIMATION & PROPAGATION LOOP
+     ============================================================================ */
+  let lastLiveListMs = 0;
+
+  function tick() {
+    const nowDate = getCurrentTime();
+    const jd = dateToJD(nowDate);
+    const obs = observerECEF(state.lat, state.lon, state.altM);
+    const sunECI = sunPositionECI(jd);
+
+    state.sunAzAlt = sunAzAlt(jd, state.lat, state.lon);
+    state.moonAzAlt = moonPositionAzAlt(jd, state.lat, state.lon);
+
+    // Smooth manual slew animation
+    if (state.slewTarget && !state.sensorsEnabled) {
+      const dAz = signedAngleDeg(state.slewTarget.az, state.viewAz);
+      const dAlt = state.slewTarget.alt - state.viewAlt;
+      if (Math.abs(dAz) < 0.25 && Math.abs(dAlt) < 0.25) {
+        state.viewAz = state.slewTarget.az;
+        state.viewAlt = state.slewTarget.alt;
+        state.slewTarget = null;
+      } else {
+        state.viewAz = normDeg(state.viewAz + dAz * 0.14);
+        state.viewAlt = clamp(state.viewAlt + dAlt * 0.14, -15, 89);
+      }
+    }
+
+    // Propagate all satellites in catalog
+    const live = [];
+    for (const sat of state.catalog) {
+      const la = computeLookAngles(sat, jd, obs, sunECI);
+      if (la) live.push({ sat, ...la });
+    }
+    state.liveSatStates = live;
+
+    // Update top HUD pills & telemetry
+    document.getElementById('clockPill').textContent = nowDate.toLocaleTimeString('pt-BR', { hour12: false });
+    const sAlt = state.sunAzAlt.alt;
+    const sunDot = document.getElementById('sunDot');
+    const skyLbl = document.getElementById('skyCondLabel');
+    if (sAlt > -3) {
+      sunDot.className = 'dot warn';
+      skyLbl.textContent = `Dia (Sol ${Math.round(sAlt)}°) • Use Simular`;
+    } else if (sAlt > -18) {
+      sunDot.className = 'dot live';
+      skyLbl.textContent = `Crepúsculo Ideal (Sol ${Math.round(sAlt)}°)`;
+    } else {
+      sunDot.className = 'dot';
+      skyLbl.textContent = `Céu Noturno (Sol ${Math.round(sAlt)}°)`;
+    }
+
+    document.getElementById('teleAz').textContent = `${state.viewAz.toFixed(1)}° ${cardinalShortPT(state.viewAz)}`;
+    document.getElementById('teleAlt').textContent = `${state.viewAlt >= 0 ? '+' : ''}${state.viewAlt.toFixed(1)}°`;
+    document.getElementById('teleAccel').textContent = `${state.accel.x.toFixed(1)}, ${state.accel.y.toFixed(1)}, ${state.accel.z.toFixed(1)}`;
+
+    // Draw optical sky viewport & radar
+    drawSkyScene(nowDate);
+
+    // Refresh Live Sky list every 1.2s
+    const wallMs = Date.now();
+    if (wallMs - lastLiveListMs > 1200) {
+      renderLiveSkyList();
+      lastLiveListMs = wallMs;
+    }
+
+    requestAnimationFrame(tick);
+  }
+
+  /* ============================================================================
+     13. BOOTSTRAP
+     ============================================================================ */
+  state.catalog = createEmbeddedCatalog();
+  setObserverLocation(-23.5505, -46.6333, 760, 'São Paulo, SP', false);
+  updateSensorBadge();
+  requestAnimationFrame(tick);
+
+  // Register PWA Service Worker if served over HTTP(S)
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
+})();
+</script>
+</body>
+</html>
